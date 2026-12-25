@@ -11,7 +11,6 @@ import 'package:optionxi/Helpers/update_helper.dart';
 import 'package:optionxi/Main_Frags/frag_home.dart';
 import 'package:optionxi/Main_Frags/frag_profile.dart';
 import 'package:optionxi/Main_Frags/frag_live.dart';
-import 'package:optionxi/Main_Frags/frag_search.dart';
 import 'package:optionxi/Main_Frags/frag_tools_v3.dart';
 import 'package:optionxi/Main_Pages/AIPages/act_ai_optionxi.dart';
 import 'package:optionxi/Main_Pages/AISummary/act_stock_ai_summary.dart';
@@ -27,6 +26,7 @@ const Map<String, String> kToolRoutes = {
   'screeners': '/screeners',
   'top_movers': '/top-movers',
   'custom_screeners': '/screenerpro',
+  'volume_jump_history': '/volume-jump-history',
   // Options
   'option_chain': '/option-chain',
   'option_budget': '/option-budget',

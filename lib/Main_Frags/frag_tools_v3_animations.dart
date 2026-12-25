@@ -4295,3 +4295,117 @@ class _PicksResultMark extends StatelessWidget {
     );
   }
 }
+
+/// Rewind to a past day → volume bars sweep by → a bar rushes past "normal",
+/// shows its × ratio, and a result row drops in. Mirrors the Volume Jump page.
+/// Volume bars sit quietly → one bar spikes past "normal" → result row drops in.
+class VolumeJumpAnimation extends StatelessWidget {
+  const VolumeJumpAnimation({super.key});
+
+  static const _bars = <double>[
+    0.22,
+    0.30,
+    0.24,
+    0.32,
+    0.26,
+    0.28,
+    0.22,
+    0.30,
+    0.24
+  ];
+  static const _spikeIndex = 5;
+  static const _green = Color(0xFF16A34A);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+
+    return LoopingAnimation(
+      duration: const Duration(milliseconds: 4200),
+      builder: (context, t) {
+        final spike = phase(t, 0.12, 0.40, Curves.easeOut);
+        final row = phase(t, 0.48, 0.64, Curves.easeOut);
+        final fadeOut = 1 - phase(t, 0.94, 1.0);
+
+        return Opacity(
+          opacity: fadeOut,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 46,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < _bars.length; i++)
+                        Expanded(
+                          child: Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 1.5),
+                            child: Container(
+                              height: 46 *
+                                  (i == _spikeIndex
+                                      ? _bars[i] + (0.95 - _bars[i]) * spike
+                                      : _bars[i]),
+                              decoration: BoxDecoration(
+                                color: i == _spikeIndex
+                                    ? Color.lerp(
+                                        s.outlineVariant, _green, spike)
+                                    : s.outlineVariant,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Opacity(
+                  opacity: row,
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - row) * 8),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: s.surface,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: _green),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'RELIANCE',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: s.onSurface,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '6.2× +2.4%',
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: _green,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

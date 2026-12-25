@@ -22,6 +22,7 @@ import 'package:optionxi/Main_Pages/Learning/act_route_not_found.dart';
 import 'package:optionxi/Main_Pages/MarketSentiments/act_market_sentiments.dart';
 import 'package:optionxi/Main_Pages/MarketSentiments/act_market_sentiments_chart.dart';
 import 'package:optionxi/Main_Pages/News/act_news.dart';
+import 'package:optionxi/Main_Pages/Screener/act_volume-jump-history.dart';
 import 'package:optionxi/Main_Pages/ScreenerPro/act_custom_screener_pro.dart';
 import 'package:optionxi/Main_Pages/DeployedAlgos/Act_DeployedAlgos.dart';
 import 'package:optionxi/Main_Pages/AccuracyNiftyStocks/act_nifty_accuracy.dart';
@@ -251,7 +252,6 @@ class MyApp extends StatelessWidget {
       GetPage(name: '/virtual-basket', page: () => BasketFullPage()),
       GetPage(name: '/stocks', page: () => AllSearchPageMeili()),
       GetPage(name: '/leaderboard', page: () => LeaderboardPage()),
-      GetPage(name: '/screenerpro', page: () => StockScreenerPagePro()),
       GetPage(name: '/community', page: () => const CommunitySyncGate()),
       GetPage(
         name: '/stocks/:stockName',
@@ -347,6 +347,9 @@ class MyApp extends StatelessWidget {
         transition: Transition.fade,
       ),
       // custom_screeners -> already exists: '/screenerpro'
+      GetPage(name: '/screenerpro', page: () => StockScreenerPagePro()),
+      GetPage(
+          name: '/volume-jump-history', page: () => VolumeJumpBacktestPage()),
 
       // ── Options ──
       // option_chain

@@ -201,8 +201,10 @@ class DailyQuest {
   final String description;
   final int xpReward;
   final bool completed;
+  final String? actionRoute;
 
   const DailyQuest({
+    this.actionRoute,
     required this.id,
     required this.title,
     required this.description,
@@ -216,6 +218,7 @@ class DailyQuest {
         description: j['description'] as String,
         xpReward: (j['xp_reward'] as int?) ?? 0,
         completed: j['status'] == 'completed',
+        actionRoute: j['action_route'] as String?,
       );
 }
 
@@ -315,24 +318,37 @@ class OnboardingClient {
     return LessonResult.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
-  /// Today's quest set. `locked: true` means the user isn't premium —
-  /// show an upgrade card instead of the quest list.
-  static Future<(bool locked, List<DailyQuest> quests)>
-      fetchTodayQuests() async {
+  /// Today's quests plus streak and XP. `locked` means not premium.
+  static Future<({bool locked, List<DailyQuest> quests, int streak, int xp})>
+      fetchToday() async {
     final token = await _idToken();
     final res = await http
         .get(Uri.parse('${OnboardingConfig.apiBase}/quests/today'),
             headers: _headers(token))
         .timeout(const Duration(seconds: 8));
-
     if (res.statusCode != 200) {
       throw Exception('Failed to load quests (${res.statusCode})');
     }
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
-    final quests = (body['quests'] as List<dynamic>)
-        .map((e) => DailyQuest.fromJson(e as Map<String, dynamic>))
-        .toList();
-    return (body['locked'] as bool, quests);
+    final b = jsonDecode(res.body) as Map<String, dynamic>;
+    return (
+      locked: b['locked'] as bool,
+      quests: (b['quests'] as List<dynamic>)
+          .map((e) => DailyQuest.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      streak: (b['streak'] as int?) ?? 0,
+      xp: (b['total_xp'] as int?) ?? 0,
+    );
+  }
+
+  /// Fire after a real action, e.g. trackEvent('ran_screener').
+  static Future<void> trackEvent(String eventKey) async {
+    try {
+      final token = await _idToken();
+      await http
+          .post(Uri.parse('${OnboardingConfig.apiBase}/quests/event/$eventKey'),
+              headers: _headers(token))
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {} // never block the screen the user is on
   }
 
   static Future<int> completeQuest(String questId) async {

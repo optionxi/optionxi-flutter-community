@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// Updated Screener Model to align with TypeScript interface
+// ─────────────────────────────────────────────
+// Model (unchanged)
+// ─────────────────────────────────────────────
 class Screener {
   final String id;
   final String name;
@@ -39,287 +41,129 @@ class Screener {
     );
   }
 
-  // Helper method to get time ago string
   String get timeAgo {
     if (lastUpdate == null) return 'Unknown';
-
-    final now = DateTime.now();
-    final difference = now.difference(lastUpdate!);
-
-    if (difference.inDays > 0) {
-      return '${difference.inDays}d ago';
-    } else if (difference.inHours > 0) {
-      return '${difference.inHours}h ago';
-    } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}m ago';
-    } else {
-      return 'Just now';
-    }
+    final difference = DateTime.now().difference(lastUpdate!);
+    if (difference.inDays > 0) return '${difference.inDays}d ago';
+    if (difference.inHours > 0) return '${difference.inHours}h ago';
+    if (difference.inMinutes > 0) return '${difference.inMinutes}m ago';
+    return 'Just now';
   }
 
-  // Helper method to determine if data is fresh (less than 24 hours old)
   bool get isFresh {
     if (lastUpdate == null) return false;
-    final now = DateTime.now();
-    final difference = now.difference(lastUpdate!);
-    return difference.inHours < 24;
+    return DateTime.now().difference(lastUpdate!).inHours < 24;
   }
 }
 
-// Custom painter for dotted circle border
-class DottedCirclePainter extends CustomPainter {
-  final Color color;
-  final double strokeWidth;
+// ─────────────────────────────────────────────
+// Design tokens (match the stock detail page)
+// ─────────────────────────────────────────────
+class _T {
+  final bool dark;
+  const _T(this.dark);
 
-  DottedCirclePainter({required this.color, required this.strokeWidth});
+  factory _T.of(BuildContext context) =>
+      _T(Theme.of(context).brightness == Brightness.dark);
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke;
-
-    const dashLength = 8.0;
-    const gapLength = 6.0;
-    final circumference = 2 * 3.14159 * (size.width - strokeWidth) / 2;
-    final dashCount = (circumference / (dashLength + gapLength)).floor();
-
-    for (int i = 0; i < dashCount; i++) {
-      final startAngle =
-          (i * (dashLength + gapLength) / (size.width - strokeWidth) / 2);
-      final endAngle =
-          startAngle + (dashLength / (size.width - strokeWidth) / 2);
-
-      canvas.drawArc(
-        Rect.fromCircle(
-          center: Offset(size.width / 2, size.height / 2),
-          radius: (size.width - strokeWidth) / 2,
-        ),
-        startAngle,
-        endAngle - startAngle,
-        false,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Color get surface => dark ? const Color(0xFF111318) : Colors.white;
+  Color get subtle => dark ? const Color(0xFF181B22) : const Color(0xFFF5F6FA);
+  Color get border => dark ? const Color(0xFF1E2128) : const Color(0xFFE8EAF0);
+  Color get text => dark ? const Color(0xFFEEF0F5) : const Color(0xFF0D0F14);
+  Color get sub => dark ? const Color(0xFF8B92A5) : const Color(0xFF6B7280);
+  Color get muted => dark ? const Color(0xFF5A6070) : const Color(0xFF9AA1AF);
+  Color get accent => dark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
+  Color get pos => dark ? const Color(0xFF22C55E) : const Color(0xFF16A34A);
+  Color get neg => dark ? const Color(0xFFEF4444) : const Color(0xFFDC2626);
+  Color get skeleton =>
+      dark ? const Color(0xFF1A1D24) : const Color(0xFFEAECF2);
 }
 
-// Shimmer loader for Screener items
-class ScreenerShimmerLoader extends StatefulWidget {
-  const ScreenerShimmerLoader({Key? key}) : super(key: key);
+// ─────────────────────────────────────────────
+// Pulse (simple skeleton animation)
+// ─────────────────────────────────────────────
+class _Pulse extends StatefulWidget {
+  final Widget child;
+  const _Pulse({required this.child});
 
   @override
-  State<ScreenerShimmerLoader> createState() => _ScreenerShimmerLoaderState();
+  State<_Pulse> createState() => _PulseState();
 }
 
-class _ScreenerShimmerLoaderState extends State<ScreenerShimmerLoader>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    );
-    _animation = Tween<double>(
-      begin: -1.0,
-      end: 2.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeInOut,
-    ));
-    _animationController.repeat();
-  }
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
-    _animationController.dispose();
+    _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      itemCount: 6,
-      padding: const EdgeInsets.all(16),
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      itemBuilder: (context, index) {
-        return AnimatedBuilder(
-          animation: _animation,
-          builder: (context, child) {
-            return _buildShimmerItem(context);
-          },
-        );
-      },
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.45, end: 1.0)
+          .animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+      child: widget.child,
     );
-  }
-
-  Widget _buildShimmerItem(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: _getCardColor(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: _getBorderColor(context).withOpacity(0.3),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            // Indicator bar
-            _buildShimmerContainer(
-              height: 40,
-              width: 4,
-              borderRadius: BorderRadius.circular(2),
-              isDark: isDark,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Title row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _buildShimmerContainer(
-                        height: 18,
-                        width: 120,
-                        borderRadius: BorderRadius.circular(4),
-                        isDark: isDark,
-                      ),
-                      _buildShimmerContainer(
-                        height: 24,
-                        width: 40,
-                        borderRadius: BorderRadius.circular(8),
-                        isDark: isDark,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  // Description
-                  _buildShimmerContainer(
-                    height: 14,
-                    width: double.infinity,
-                    borderRadius: BorderRadius.circular(4),
-                    isDark: isDark,
-                  ),
-                  const SizedBox(height: 8),
-                  // Bottom row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          _buildShimmerContainer(
-                            height: 14,
-                            width: 14,
-                            borderRadius: BorderRadius.circular(7),
-                            isDark: isDark,
-                          ),
-                          const SizedBox(width: 4),
-                          _buildShimmerContainer(
-                            height: 14,
-                            width: 60,
-                            borderRadius: BorderRadius.circular(4),
-                            isDark: isDark,
-                          ),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          _buildShimmerContainer(
-                            height: 14,
-                            width: 80,
-                            borderRadius: BorderRadius.circular(4),
-                            isDark: isDark,
-                          ),
-                          const SizedBox(width: 8),
-                          _buildShimmerContainer(
-                            height: 20,
-                            width: 20,
-                            borderRadius: BorderRadius.circular(10),
-                            isDark: isDark,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildShimmerContainer({
-    required double height,
-    required double width,
-    required BorderRadius borderRadius,
-    required bool isDark,
-    EdgeInsetsGeometry? margin,
-  }) {
-    return Container(
-      height: height,
-      width: width,
-      margin: margin,
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        gradient: LinearGradient(
-          colors: isDark
-              ? [
-                  Colors.grey[800]!,
-                  Colors.grey[700]!,
-                  Colors.grey[800]!,
-                ]
-              : [
-                  Colors.grey[300]!,
-                  Colors.grey[200]!,
-                  Colors.grey[300]!,
-                ],
-          stops: const [0.0, 0.5, 1.0],
-          begin: Alignment(-1.0 + _animation.value, 0.0),
-          end: Alignment(-0.5 + _animation.value, 0.0),
-        ),
-      ),
-    );
-  }
-
-  Color _getCardColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF2C2C2C)
-        : Colors.white;
-  }
-
-  Color _getBorderColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF404040)
-        : const Color(0xFFE0E0E0);
   }
 }
 
+class ScreenerShimmerLoader extends StatelessWidget {
+  const ScreenerShimmerLoader({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _T.of(context);
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: t.skeleton,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        );
+
+    return _Pulse(
+      child: Column(
+        children: List.generate(
+          3,
+          (_) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration:
+                      BoxDecoration(color: t.skeleton, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      bar(180, 13),
+                      const SizedBox(height: 8),
+                      bar(110, 10),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// Section
+// ─────────────────────────────────────────────
 class StockScannersWidget extends StatefulWidget {
   final String stockName;
 
@@ -332,753 +176,568 @@ class StockScannersWidget extends StatefulWidget {
   State<StockScannersWidget> createState() => _StockScannersWidgetState();
 }
 
-class _StockScannersWidgetState extends State<StockScannersWidget>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  List<Screener> bullishScreeners = [];
-  List<Screener> bearishScreeners = [];
-  bool isLoading = false;
-  String? error;
-  Set<String> expandedScreeners = {}; // Track which screener cards are expanded
+class _StockScannersWidgetState extends State<StockScannersWidget> {
+  static const int _previewCount = 3;
+
+  List<Screener> _positive = [];
+  List<Screener> _negative = [];
+  bool _loading = true;
+  String? _error;
+
+  bool _showPositive = true;
+  bool _showAll = false;
+  final Set<String> _expanded = {};
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     if (widget.stockName.isNotEmpty) {
-      _loadScreenersForStock();
+      _load();
+    } else {
+      _loading = false;
     }
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  Future<List<Screener>> _fetchScreenersForStock(
-      String category, String stockSymbol) async {
-    final cleanedSymbol = stockSymbol.trim().toUpperCase();
-
-    try {
-      // Find screener IDs where the stock symbol appears
-      final resultsResponse = await Supabase.instance.client
-          .from('screener_results')
-          .select('screener_id')
-          .or('stckname.ilike.%:$cleanedSymbol-%,'
-              'stckname.ilike.%:$cleanedSymbol%,'
-              'stckname.eq.$cleanedSymbol')
-          .order('scan_date', ascending: false);
-
-      if (resultsResponse.isEmpty) {
-        return [];
-      }
-
-      // Extract unique screener IDs
-      final screenerIds =
-          resultsResponse.map((item) => item['screener_id']).toSet().toList();
-
-      // Fetch screener details with updated fields
-      final screenersResponse = await Supabase.instance.client
-          .from('screener_names')
-          .select(
-              'id, name, timeframe, signal_count, last_update, description, criteria, category')
-          .eq('category', category)
-          .inFilter('id', screenerIds)
-          .order('timeframe', ascending: true)
-          .order('last_update', ascending: false);
-
-      return screenersResponse.map((data) => Screener.fromJson(data)).toList();
-    } catch (e) {
-      throw Exception('Failed to fetch screeners: $e');
+  static int _rank(String timeframe) {
+    switch (timeframe.toLowerCase()) {
+      case 'daily':
+        return 0;
+      case 'weekly':
+        return 1;
+      case 'monthly':
+        return 2;
+      default:
+        return 3;
     }
   }
 
-  Future<void> _loadScreenersForStock() async {
+  // One lookup for which scans include this stock, one for their details.
+  Future<void> _load() async {
     setState(() {
-      isLoading = true;
-      error = null;
+      _loading = true;
+      _error = null;
     });
 
     try {
-      final results = await Future.wait([
-        _fetchScreenersForStock('bullish', widget.stockName),
-        _fetchScreenersForStock('bearish', widget.stockName),
-      ]);
+      final client = Supabase.instance.client;
+      final symbol = widget.stockName.trim().toUpperCase();
 
+      final hits = await client
+          .from('screener_results')
+          .select('screener_id')
+          .or('stckname.ilike.%:$symbol-%,'
+              'stckname.ilike.%:$symbol%,'
+              'stckname.eq.$symbol')
+          .order('scan_date', ascending: false);
+
+      final ids = hits.map((item) => item['screener_id']).toSet().toList();
+
+      var all = <Screener>[];
+      if (ids.isNotEmpty) {
+        final rows = await client
+            .from('screener_names')
+            .select(
+                'id, name, timeframe, signal_count, last_update, description, criteria, category')
+            .inFilter('id', ids);
+        all = rows.map((d) => Screener.fromJson(d)).toList();
+      }
+
+      all.sort((a, b) {
+        final byFrame = _rank(a.timeframe).compareTo(_rank(b.timeframe));
+        if (byFrame != 0) return byFrame;
+        final au = a.lastUpdate ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bu = b.lastUpdate ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bu.compareTo(au);
+      });
+
+      if (!mounted) return;
       setState(() {
-        bullishScreeners = results[0];
-        bearishScreeners = results[1];
-        isLoading = false;
+        _positive = all.where((s) => s.category == 'bullish').toList();
+        _negative = all.where((s) => s.category == 'bearish').toList();
+        // Land on the side that actually has something to show.
+        if (_positive.isEmpty && _negative.isNotEmpty) _showPositive = false;
+        _loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        error = e.toString();
-        isLoading = false;
+        _error = e.toString();
+        _loading = false;
       });
     }
   }
 
-  Map<String, List<Screener>> _groupScreenersByTimeframe(
-      List<Screener> screeners) {
-    final Map<String, List<Screener>> grouped = {};
-    for (final screener in screeners) {
-      final timeframe = screener.timeframe;
-      if (!grouped.containsKey(timeframe)) {
-        grouped[timeframe] = [];
-      }
-      grouped[timeframe]!.add(screener);
-    }
-    return grouped;
-  }
+  String _cap(String s) =>
+      s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
-  IconData _getTimeframeIcon(String timeframe) {
-    switch (timeframe.toLowerCase()) {
-      case 'daily':
-        return Icons.access_time;
-      case 'weekly':
-        return Icons.calendar_view_week;
-      case 'monthly':
-        return Icons.calendar_month;
-      default:
-        return Icons.schedule;
-    }
-  }
+  // ── Pieces ───────────────────────────────────────────────────────────────
 
-  // Get theme-aware colors
-  Color _getBullishColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF4CAF50)
-        : const Color(0xFF2E7D32);
-  }
-
-  Color _getBearishColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFFF44336)
-        : const Color(0xFFC62828);
-  }
-
-  Color _getCardColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF2C2C2C)
-        : Colors.white;
-  }
-
-  Color _getBackgroundColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF1E1E1E)
-        : const Color(0xFFF5F5F5);
-  }
-
-  Color _getBorderColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF404040)
-        : const Color(0xFFE0E0E0);
-  }
-
-  Color _getSubtleTextColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? Colors.white70
-        : Colors.black54;
-  }
-
-  Widget _buildTimeframeGroup(
-    List<Screener>? screeners,
-    String timeframe,
-    bool isBullish,
-  ) {
-    if (screeners == null || screeners.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final categoryColor =
-        isBullish ? _getBullishColor(context) : _getBearishColor(context);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: _getBorderColor(context).withOpacity(0.3),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Column(
-          children: [
-            // Header
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: _getCardColor(context),
-                border: Border(
-                  bottom: BorderSide(
-                    color: _getBorderColor(context).withOpacity(0.2),
+  Widget _toggle(_T t) {
+    Widget pill(String label, int count, bool selected, Color color,
+        VoidCallback onTap) {
+      return Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: 38,
+            decoration: BoxDecoration(
+              color: selected ? t.surface : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: selected ? color.withOpacity(0.5) : Colors.transparent,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? t.text : t.sub,
                   ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _getTimeframeIcon(timeframe),
-                    size: 20,
-                    color: Theme.of(context).primaryColor,
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(selected ? 0.15 : 0.08),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${timeframe[0].toUpperCase()}${timeframe.substring(1)} Screeners',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: categoryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${screeners.length}',
-                      style: TextStyle(
-                        color: categoryColor,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                      ),
+                  child: Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: color,
                     ),
                   ),
-                ],
-              ),
-            ),
-            // Content
-            Container(
-              color: _getCardColor(context),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                itemCount: screeners.length,
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final screener = screeners[index];
-                  return _buildScreenerCard(screener, isBullish);
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildScreenerCard(Screener screener, bool isBullish) {
-    final categoryColor =
-        isBullish ? _getBullishColor(context) : _getBearishColor(context);
-    final isExpanded = expandedScreeners.contains(screener.id);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: _getBackgroundColor(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: categoryColor.withOpacity(0.2),
-        ),
-      ),
-      child: Column(
-        children: [
-          // Main card content - always visible
-          InkWell(
-            onTap: () {
-              setState(() {
-                if (isExpanded) {
-                  expandedScreeners.remove(screener.id);
-                } else {
-                  expandedScreeners.add(screener.id);
-                }
-              });
-            },
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  // Indicator
-                  Container(
-                    width: 4,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: categoryColor,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // Content
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                screener.name,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyLarge
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            // Signal Count Badge
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .primaryColor
-                                    .withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '${screener.signalCount}',
-                                style: TextStyle(
-                                  color: Theme.of(context).primaryColor,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (screener.description != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            screener.description!,
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: _getSubtleTextColor(context),
-                                    ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        // Last Update and Freshness Indicator
-                        Row(
-                          children: [
-                            Icon(
-                              screener.isFresh ? Icons.update : Icons.schedule,
-                              size: 14,
-                              color: screener.isFresh
-                                  ? _getBullishColor(context)
-                                  : _getSubtleTextColor(context),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              screener.timeAgo,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: screener.isFresh
-                                        ? _getBullishColor(context)
-                                        : _getSubtleTextColor(context),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                            ),
-                            if (screener.isFresh) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: _getBullishColor(context),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ],
-                            const Spacer(),
-                            // Show criteria count and expand/collapse indicator
-                            if (screener.criteria.isNotEmpty) ...[
-                              Text(
-                                '${screener.criteria.length} criteria',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: _getSubtleTextColor(context),
-                                      fontSize: 11,
-                                    ),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            AnimatedRotation(
-                              turns: isExpanded ? 0.5 : 0,
-                              duration: const Duration(milliseconds: 200),
-                              child: Icon(
-                                Icons.keyboard_arrow_down,
-                                size: 20,
-                                color: _getSubtleTextColor(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          // Expandable Criteria Section
-          if (isExpanded && screener.criteria.isNotEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Divider(
-                    color: _getBorderColor(context).withOpacity(0.3),
-                    height: 1,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Screening Criteria:',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: categoryColor,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  ...screener.criteria.map(
-                    (criteria) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 4,
-                            height: 4,
-                            margin: const EdgeInsets.only(top: 6, right: 8),
-                            decoration: BoxDecoration(
-                              color: categoryColor.withOpacity(0.6),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              criteria,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    fontSize: 12,
-                                    height: 1.4,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            const SizedBox.shrink(),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: t.subtle,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          pill('Positive', _positive.length, _showPositive, t.pos, () {
+            setState(() {
+              _showPositive = true;
+              _showAll = false;
+            });
+          }),
+          pill('Negative', _negative.length, !_showPositive, t.neg, () {
+            setState(() {
+              _showPositive = false;
+              _showAll = false;
+            });
+          }),
         ],
       ),
     );
   }
 
-  Widget _buildSkeletonLoader() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16),
-      child: ScreenerShimmerLoader(),
-    );
-  }
-
-  Widget _buildNoScreenersMessage(bool isBullish) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(48),
-        child: Column(
-          children: [
-            // Professional SVG-like illustration
-            Container(
-              width: 120,
-              height: 120,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _getBorderColor(context).withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Background circle
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      color: _getSubtleTextColor(context).withOpacity(0.1),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  // Chart icon with trend
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.assessment_outlined,
-                        size: 32,
-                        color: _getSubtleTextColor(context).withOpacity(0.6),
-                      ),
-                      const SizedBox(height: 4),
-                      Icon(
-                        isBullish ? Icons.trending_up : Icons.trending_down,
-                        size: 20,
-                        color: (isBullish
-                                ? _getBullishColor(context)
-                                : _getBearishColor(context))
-                            .withOpacity(0.5),
-                      ),
-                    ],
-                  ),
-                  // Dotted border effect
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: DottedCirclePainter(
-                        color: _getBorderColor(context).withOpacity(0.3),
-                        strokeWidth: 2,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'No ${isBullish ? 'Bullish' : 'Bearish'} Signals Found',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).textTheme.titleLarge?.color,
-                  ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '${widget.stockName} doesn\'t currently appear in any ${isBullish ? 'bullish' : 'bearish'} screeners.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: _getSubtleTextColor(context),
-                    height: 1.5,
-                  ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'This could indicate neutral market sentiment or that the stock doesn\'t meet current screening criteria.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: _getSubtleTextColor(context).withOpacity(0.8),
-                    height: 1.4,
-                    fontStyle: FontStyle.italic,
-                  ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorMessage() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: _getBearishColor(context).withOpacity(0.7),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Error: $error',
-              style: TextStyle(
-                color: _getBearishColor(context).withOpacity(0.8),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTabContent(bool isBullish) {
-    if (isLoading) {
-      return _buildSkeletonLoader();
-    }
-
-    if (error != null) {
-      return _buildErrorMessage();
-    }
-
-    final screeners = isBullish ? bullishScreeners : bearishScreeners;
-
-    if (screeners.isEmpty) {
-      return _buildNoScreenersMessage(isBullish);
-    }
-
-    final groupedScreeners = _groupScreenersByTimeframe(screeners);
+  Widget _row(Screener s, bool positive, _T t) {
+    final color = positive ? t.pos : t.neg;
+    final open = _expanded.contains(s.id);
 
     return Column(
       children: [
-        _buildTimeframeGroup(groupedScreeners['daily'], 'daily', isBullish),
-        _buildTimeframeGroup(groupedScreeners['weekly'], 'weekly', isBullish),
-        _buildTimeframeGroup(groupedScreeners['monthly'], 'monthly', isBullish),
-        const SizedBox(height: 20),
+        InkWell(
+          onTap: () => setState(() {
+            if (open) {
+              _expanded.remove(s.id);
+            } else {
+              _expanded.add(s.id);
+            }
+          }),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    positive
+                        ? Icons.trending_up_rounded
+                        : Icons.trending_down_rounded,
+                    size: 18,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                          color: t.text,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: t.subtle,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              _cap(s.timeframe),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: t.sub,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (s.isFresh)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              margin: const EdgeInsets.only(right: 5),
+                              decoration: BoxDecoration(
+                                color: t.pos,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          Text(
+                            'Updated ${s.timeAgo}',
+                            style: TextStyle(fontSize: 11.5, color: t.muted),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(Icons.keyboard_arrow_down_rounded,
+                      size: 22, color: t.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: open
+              ? _details(s, color, t)
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+
+  Widget _details(Screener s, Color color, _T t) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(64, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (s.description != null && s.description!.isNotEmpty) ...[
+            Text(
+              s.description!,
+              style: TextStyle(fontSize: 12.5, height: 1.45, color: t.sub),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (s.criteria.isNotEmpty) ...[
+            Text(
+              'What this scan checks',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: t.text,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final c in s.criteria)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, right: 8),
+                      child: Icon(Icons.check_rounded, size: 14, color: color),
+                    ),
+                    Expanded(
+                      child: Text(
+                        c,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: t.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _empty(bool positive, _T t) {
+    final side = positive ? 'positive' : 'negative';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: t.subtle, shape: BoxShape.circle),
+            child: Icon(
+              positive
+                  ? Icons.trending_up_rounded
+                  : Icons.trending_down_rounded,
+              size: 24,
+              color: t.muted,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'No $side scans right now',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: t.text,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            "This stock isn't showing up in any $side scans today. That usually just means nothing stands out.",
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, height: 1.45, color: t.sub),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorView(_T t) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: t.subtle, shape: BoxShape.circle),
+            child: Icon(Icons.cloud_off_rounded, size: 24, color: t.muted),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            "Couldn't load scans",
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: t.text,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Check your connection and try again.',
+            style: TextStyle(fontSize: 13, color: t.sub),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: _load,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: t.accent,
+              side: BorderSide(color: t.border),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            child: const Text(
+              'Try again',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(_T t) {
+    final items = _showPositive ? _positive : _negative;
+    if (items.isEmpty) return _empty(_showPositive, t);
+
+    final visible = _showAll ? items : items.take(_previewCount).toList();
+    final hidden = items.length - visible.length;
+
+    return Column(
+      children: [
+        const SizedBox(height: 4),
+        for (int i = 0; i < visible.length; i++) ...[
+          _row(visible[i], _showPositive, t),
+          if (i != visible.length - 1)
+            Divider(
+              height: 1,
+              thickness: 1,
+              indent: 16,
+              endIndent: 16,
+              color: t.border,
+            ),
+        ],
+        if (items.length > _previewCount)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+            child: SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: t.accent,
+                  side: BorderSide(color: t.border),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Text(
+                  _showAll ? 'Show less' : 'Show $hidden more',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 13.5),
+                ),
+              ),
+            ),
+          )
+        else
+          const SizedBox(height: 8),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Tab Bar
-        Container(
-          margin: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: _getBorderColor(context).withOpacity(0.3),
-            ),
-          ),
-          child: TabBar(
-            controller: _tabController,
-            indicator: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white.withOpacity(0.1)
-                  : Colors.black.withOpacity(0.05),
-            ),
-            indicatorSize: TabBarIndicatorSize.tab,
-            dividerColor: Colors.transparent,
-            labelColor: Theme.of(context).brightness == Brightness.dark
-                ? Colors.white
-                : Colors.black,
-            unselectedLabelColor: _getSubtleTextColor(context),
-            labelStyle: const TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-            ),
-            tabs: [
-              Tab(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.trending_up,
-                      size: 18,
-                      color: _getBullishColor(context),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text('Bullish'),
-                    const SizedBox(width: 8),
-                    // Bullish count badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getBullishColor(context).withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        bullishScreeners.length.toString(),
-                        style: TextStyle(
-                          color: _getBullishColor(context),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Tab(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.trending_down,
-                      size: 18,
-                      color: _getBearishColor(context),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text('Bearish'),
-                    const SizedBox(width: 8),
-                    // Bearish count badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getBearishColor(context).withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        bearishScreeners.length.toString(),
-                        style: TextStyle(
-                          color: _getBearishColor(context),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+    final t = _T.of(context);
 
-        // Tab Content - Now wraps content instead of fixed height
-        AnimatedSize(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          child: AnimatedBuilder(
-            animation: _tabController,
-            builder: (context, child) {
-              return _buildTabContent(_tabController.index == 0);
-            },
-          ),
+    Widget content;
+    if (_loading) {
+      content = const Padding(
+        padding: EdgeInsets.only(top: 8, bottom: 8),
+        child: ScreenerShimmerLoader(),
+      );
+    } else if (_error != null) {
+      content = _errorView(t);
+    } else if (_positive.isEmpty && _negative.isEmpty) {
+      content = Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration:
+                  BoxDecoration(color: t.subtle, shape: BoxShape.circle),
+              child: Icon(Icons.search_off_rounded, size: 24, color: t.muted),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Not in any scans today',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: t.text,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              "Nothing stands out for this stock right now. Check back later.",
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, height: 1.45, color: t.sub),
+            ),
+          ],
         ),
-      ],
+      );
+    } else {
+      content = Column(
+        children: [
+          _toggle(t),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: KeyedSubtree(
+              key: ValueKey('$_showPositive-$_showAll'),
+              child: _list(t),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Trader scans',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: t.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Ready-made filters this stock currently passes',
+                  style: TextStyle(fontSize: 12.5, color: t.sub),
+                ),
+              ],
+            ),
+          ),
+          content,
+        ],
+      ),
     );
   }
 }

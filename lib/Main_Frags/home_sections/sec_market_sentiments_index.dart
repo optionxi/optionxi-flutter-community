@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 // ============================================================================
@@ -12,7 +14,8 @@ import 'package:timeago/timeago.dart' as timeago;
 
 class _P {
   final Color surface, border, shadow, titleText, subText, mutedText;
-  final Color accent, bull, bear, neutral, sheetBg, sheetHandle;
+  final Color accent, bull, bear, neutral, chip;
+  final bool dark;
 
   const _P({
     required this.surface,
@@ -25,8 +28,8 @@ class _P {
     required this.bull,
     required this.bear,
     required this.neutral,
-    required this.sheetBg,
-    required this.sheetHandle,
+    required this.chip,
+    required this.dark,
   });
 
   factory _P.of(BuildContext context) {
@@ -43,8 +46,8 @@ class _P {
         bull: Color(0xFF3B82F6),
         bear: Color(0xFFF43F5E),
         neutral: Color(0xFF14B8A6),
-        sheetBg: Color(0xFF151820),
-        sheetHandle: Color(0xFF3A4152),
+        chip: Color(0xFF1D2230),
+        dark: true,
       );
     }
     return const _P(
@@ -58,156 +61,98 @@ class _P {
       bull: Color(0xFF3B82F6),
       bear: Color(0xFFF43F5E),
       neutral: Color(0xFF14B8A6),
-      sheetBg: Color(0xFFFFFFFF),
-      sheetHandle: Color(0xFFE2E5EE),
+      chip: Color(0xFFF3F4F8),
+      dark: false,
     );
   }
 }
 
 // ============================================================================
-// MOOD
-// ============================================================================
-
-class _Mood {
-  final String headline, plain, voteWord;
-  final IconData icon;
-  final Color Function(_P p) color;
-  const _Mood({
-    required this.headline,
-    required this.plain,
-    required this.voteWord,
-    required this.icon,
-    required this.color,
-  });
-
-  static const up = _Mood(
-    headline: 'Likely going up',
-    plain: 'Buyers are in control',
-    voteWord: 'up',
-    icon: Icons.trending_up_rounded,
-    color: _bull,
-  );
-  static const down = _Mood(
-    headline: 'Likely going down',
-    plain: 'Sellers are in control',
-    voteWord: 'down',
-    icon: Icons.trending_down_rounded,
-    color: _bear,
-  );
-  static const flat = _Mood(
-    headline: 'Undecided',
-    plain: 'No clear winner yet',
-    voteWord: 'unsure',
-    icon: Icons.trending_flat_rounded,
-    color: _neutral,
-  );
-
-  static Color _bull(_P p) => p.bull;
-  static Color _bear(_P p) => p.bear;
-  static Color _neutral(_P p) => p.neutral;
-
-  static _Mood of(String type) =>
-      type == 'Bull' ? up : (type == 'Bear' ? down : flat);
-}
-
-String _trendWord(String t) {
-  final s = t.toLowerCase();
-  if (s.contains('bull')) return 'Up';
-  if (s.contains('bear')) return 'Down';
-  return 'Sideways';
-}
-
-// Color _trendColor(_P p, String t) {
-//   final s = t.toLowerCase();
-//   if (s.contains('bull')) return p.bull;
-//   if (s.contains('bear')) return p.bear;
-//   return p.neutral;
-// }
-
-IconData _trendIcon(String t) {
-  final s = t.toLowerCase();
-  if (s.contains('bull')) return Icons.north_east_rounded;
-  if (s.contains('bear')) return Icons.south_east_rounded;
-  return Icons.east_rounded;
-}
-
-String _confidence(double p) => p >= 70
-    ? 'High confidence'
-    : (p >= 60 ? 'Medium confidence' : 'Low confidence');
-
-// ============================================================================
 // CONFIG
 // ============================================================================
 
-const double _kMinEntryProbability = 72.0;
+const List<String> _kSymbols = ['NIFTY', 'BANKNIFTY'];
+String _symLabel(String s) => s == 'NIFTY' ? 'Nifty 50' : 'Bank Nifty';
 
-const int _kSignalWindowStartHour = 9;
-const int _kSignalWindowStartMinute = 20;
-const int _kSignalWindowEndHour = 15;
-const int _kSignalWindowEndMinute = 20;
+const double _kDefaultMinProb = 70.0; // default confidence filter
+const double _kStrongProb = 70.0; // >= this = "Strong"
+const double _kMediumProb = 60.0; // >= this = "Moderate"
+const int _kMaxLookbackDays = 8;
+const int _kBarMinutes = 5; // chart candle size
 
-const int _kMaxLookbackDays = 7;
+String _strength(double p) =>
+    p >= _kStrongProb ? 'Strong' : (p >= _kMediumProb ? 'Moderate' : 'Weak');
 
 // ============================================================================
-// STATE MODEL
+// MODELS
 // ============================================================================
 
-enum _Status { loading, hasData, noData, error }
+class _Bar {
+  final DateTime ts;
+  final double open, high, low, close;
+  const _Bar(this.ts, this.open, this.high, this.low, this.close);
+}
 
-enum _MarketPhase { beforeOpen, open, afterClose, weekend }
+class _Sig {
+  final DateTime ts;
+  final double prob;
+  final bool isBull, entry;
+  const _Sig(this.ts, this.prob, this.isBull, this.entry);
+}
 
-/// Latest atlas_output row, any probability, any entry flag.
+class _Marker {
+  final DateTime ts;
+  final double price;
+  final _Sig sig;
+  const _Marker(this.ts, this.price, this.sig);
+}
+
+/// Latest atlas row, any probability. Drives the meter.
 class _Current {
   final DateTime ts;
   final String type;
-  final double probability;
-  final String shortterm;
-  final String longterm;
-  final bool upBreakout;
-  final bool lowBreakout;
-  final int positive, neutral, negative;
+  final double prob;
+  final int pos, neut, neg;
   const _Current({
     required this.ts,
     required this.type,
-    required this.probability,
-    required this.shortterm,
-    required this.longterm,
-    required this.upBreakout,
-    required this.lowBreakout,
-    required this.positive,
-    required this.neutral,
-    required this.negative,
+    required this.prob,
+    required this.pos,
+    required this.neut,
+    required this.neg,
   });
 
-  int get total => positive + neutral + negative;
-  _Mood get mood => _Mood.of(type);
+  int get dir => type == 'Bull' ? 1 : (type == 'Bear' ? -1 : 0);
 
-  String get summary {
-    if (total == 0) return mood.plain;
-    final n = type == 'Bull' ? positive : (type == 'Bear' ? negative : neutral);
-    return '$n of $total market gauges say ${mood.voteWord}.';
+  /// -100 (strong bearish) … 0 (undecided) … +100 (strong bullish)
+  double get score => dir * prob.clamp(0, 100);
+
+  String get label =>
+      dir == 1 ? 'Bullish' : (dir == -1 ? 'Bearish' : 'Undecided');
+
+  int get total => pos + neut + neg;
+
+  String get gauges {
+    if (total == 0) return '';
+    final n = dir == 1 ? pos : (dir == -1 ? neg : neut);
+    final w = dir == 1 ? 'up' : (dir == -1 ? 'down' : 'unsure');
+    return '$n of $total gauges say $w';
   }
 }
 
-/// Last first-entry signal that passed the probability + time-window filter.
-class _QualifyingSignal {
-  final DateTime ts;
-  final bool isBull;
-  const _QualifyingSignal({required this.ts, required this.isBull});
-}
+enum _Status { loading, ready, noData, error }
 
 // ============================================================================
 // DATE HELPERS
 // ============================================================================
 
-DateTime _stripTime(DateTime d) => DateTime(d.year, d.month, d.day);
-
-bool _isWeekendDate(DateTime d) =>
+DateTime _strip(DateTime d) => DateTime(d.year, d.month, d.day);
+bool _weekend(DateTime d) =>
     d.weekday == DateTime.saturday || d.weekday == DateTime.sunday;
 
-DateTime _latestWeekdayOnOrBefore(DateTime d) {
-  var x = _stripTime(d);
-  while (_isWeekendDate(x)) {
+DateTime _latestWeekday(DateTime d) {
+  var x = _strip(d);
+  while (_weekend(x)) {
     x = x.subtract(const Duration(days: 1));
   }
   return x;
@@ -215,33 +160,24 @@ DateTime _latestWeekdayOnOrBefore(DateTime d) {
 
 DateTime _prevWeekday(DateTime d) {
   var x = d.subtract(const Duration(days: 1));
-  while (_isWeekendDate(x)) {
+  while (_weekend(x)) {
     x = x.subtract(const Duration(days: 1));
   }
-  return x;
+  return _strip(x);
 }
 
-bool _isSameDate(DateTime a, DateTime b) =>
+bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-bool _withinSignalWindow(DateTime local) {
-  final start = DateTime(local.year, local.month, local.day,
-      _kSignalWindowStartHour, _kSignalWindowStartMinute);
-  final end = DateTime(local.year, local.month, local.day,
-      _kSignalWindowEndHour, _kSignalWindowEndMinute);
-  return !local.isBefore(start) && !local.isAfter(end);
-}
-
 // ============================================================================
-// PUBLIC WIDGET
+// CARD
 // ============================================================================
 
 class MarketSentimentSection_Index extends StatefulWidget {
   final EdgeInsetsGeometry margin;
-
   const MarketSentimentSection_Index({
     super.key,
-    this.margin = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    this.margin = EdgeInsets.zero,
   });
 
   @override
@@ -252,142 +188,184 @@ class MarketSentimentSection_Index extends StatefulWidget {
 class _MarketSentimentSection_IndexState
     extends State<MarketSentimentSection_Index> {
   _Status _status = _Status.loading;
+  String _symbol = _kSymbols.first;
   _Current? _current;
-  _QualifyingSignal? _lastEntry;
-  bool _lastEntryIsToday = true;
-  DateTime? _lastEntryDate;
-  Timer? _minuteTimer;
+  List<_Bar> _bars = [];
+  List<_Sig> _signals = [];
+  DateTime? _day;
+
+  double _minProb = _kDefaultMinProb;
+  bool _freshOnly = false;
+  _Sig? _selected;
+
+  Timer? _timer;
+  int _req = 0;
+
+  late final ZoomPanBehavior _zoom = ZoomPanBehavior(
+    enablePinching: true,
+    enablePanning: true,
+    enableDoubleTapZooming: true,
+    zoomMode: ZoomMode.x,
+  );
 
   @override
   void initState() {
     super.initState();
-    _refresh();
-    _minuteTimer =
-        Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
+    _load();
+    _timer =
+        Timer.periodic(const Duration(minutes: 1), (_) => _load(silent: true));
   }
 
   @override
   void dispose() {
-    _minuteTimer?.cancel();
+    _timer?.cancel();
     super.dispose();
   }
 
-  _MarketPhase get _phase {
-    final n = DateTime.now();
-    if (_isWeekendDate(n)) return _MarketPhase.weekend;
-    final open = DateTime(n.year, n.month, n.day, 9, 15);
-    final close = DateTime(n.year, n.month, n.day, 15, 30);
-    if (n.isBefore(open)) return _MarketPhase.beforeOpen;
-    if (n.isAfter(close)) return _MarketPhase.afterClose;
-    return _MarketPhase.open;
-  }
-
-  bool get _isLive => _phase == _MarketPhase.open;
+  bool get _isToday => _day != null && _sameDay(_day!, DateTime.now());
 
   // ── data ────────────────────────────────────────────────────────────────
 
-  /// Latest row, no filters: this is the "current" trend.
   Future<_Current?> _fetchCurrent() async {
     final rows = await Supabase.instance.client
         .from('atlas_output')
         .select(
-            'created_at,probability,type,upbreakout,lowbreakout,shortterm,longterm,"Postive Indicators","Neutral Indicators","Negative Indicators"')
+            'created_at,probability,type,"Postive Indicators","Neutral Indicators","Negative Indicators"')
         .order('created_at', ascending: false)
         .limit(1);
-
     final list = rows as List;
     if (list.isEmpty) return null;
     final m = list.first as Map<String, dynamic>;
     return _Current(
       ts: DateTime.parse(m['created_at'] as String).toLocal(),
       type: (m['type'] as String?) ?? '',
-      probability: ((m['probability'] as num?) ?? 0).toDouble(),
-      shortterm: (m['shortterm'] as String?) ?? '',
-      longterm: (m['longterm'] as String?) ?? '',
-      upBreakout: m['upbreakout'] == true,
-      lowBreakout: m['lowbreakout'] == true,
-      positive: ((m['Postive Indicators'] as num?) ?? 0).toInt(),
-      neutral: ((m['Neutral Indicators'] as num?) ?? 0).toInt(),
-      negative: ((m['Negative Indicators'] as num?) ?? 0).toInt(),
+      prob: ((m['probability'] as num?) ?? 0).toDouble(),
+      pos: ((m['Postive Indicators'] as num?) ?? 0).toInt(),
+      neut: ((m['Neutral Indicators'] as num?) ?? 0).toInt(),
+      neg: ((m['Negative Indicators'] as num?) ?? 0).toInt(),
     );
   }
 
-  /// NOTE: column names with spaces/mixed case must be double-quoted inside
-  /// the PostgREST select string.
-  Future<_QualifyingSignal?> _fetchFirstQualifyingSignal(DateTime date) async {
-    final startUtc = DateTime.utc(date.year, date.month, date.day, 0, 0, 0)
-        .subtract(const Duration(hours: 5, minutes: 30));
-    final endUtc = DateTime.utc(date.year, date.month, date.day, 23, 59, 59)
-        .subtract(const Duration(hours: 5, minutes: 30));
-
-    final rows = await Supabase.instance.client
-        .from('atlas_output')
-        .select('created_at,probability,upbreakout,type')
-        .eq('entry', true)
-        .gte('probability', _kMinEntryProbability)
-        .gte('created_at', startUtc.toIso8601String())
-        .lte('created_at', endUtc.toIso8601String())
-        .order('created_at', ascending: true);
-
-    for (final row in (rows as List)) {
-      final m = row as Map<String, dynamic>;
-      final ts = DateTime.parse(m['created_at'] as String).toLocal();
-      if (!_withinSignalWindow(ts)) continue;
-      final isBull = (m['type'] == 'Bull') || (m['upbreakout'] == true);
-      return _QualifyingSignal(ts: ts, isBull: isBull);
-    }
-    return null;
+  Future<List<_Bar>> _fetchBars(DateTime day, String symbol) async {
+    final f = DateFormat('yyyy-MM-dd');
+    final ds = f.format(day);
+    final next = f.format(day.add(const Duration(days: 1)));
+    final data = await Supabase.instance.client
+        .from('nifty_ohlcv')
+        .select('ts,open,high,low,close')
+        .eq('symbol', symbol)
+        .gte('ts', '${ds}T00:00:00')
+        .lt('ts', '${next}T00:00:00')
+        .order('ts');
+    final raw = (data as List).map((e) {
+      final j = e as Map<String, dynamic>;
+      return _Bar(
+        DateTime.parse(j['ts'] as String).toLocal(),
+        (j['open'] as num).toDouble(),
+        (j['high'] as num).toDouble(),
+        (j['low'] as num).toDouble(),
+        (j['close'] as num).toDouble(),
+      );
+    }).toList();
+    return _to5m(raw);
   }
 
-  Future<void> _refresh() async {
-    // Only show skeleton on first load; silent refresh afterwards (no flicker).
-    if (mounted && _current == null) setState(() => _status = _Status.loading);
+  /// Buckets any finer bars into 5-minute candles (no-op if already 5-min).
+  List<_Bar> _to5m(List<_Bar> src) {
+    final out = <int, _Bar>{};
+    for (final b in src) {
+      final k = _bucket(b.ts);
+      final key = k.millisecondsSinceEpoch;
+      final prev = out[key];
+      out[key] = prev == null
+          ? _Bar(k, b.open, b.high, b.low, b.close)
+          : _Bar(k, prev.open, math.max(prev.high, b.high),
+              math.min(prev.low, b.low), b.close);
+    }
+    final list = out.values.toList()..sort((a, b) => a.ts.compareTo(b.ts));
+    return list;
+  }
 
+  DateTime _bucket(DateTime t) => DateTime(t.year, t.month, t.day, t.hour,
+      (t.minute ~/ _kBarMinutes) * _kBarMinutes);
+
+  Future<List<_Sig>> _fetchSignals(DateTime day) async {
+    // Day boundaries in IST, expressed in UTC.
+    const ist = Duration(hours: 5, minutes: 30);
+    final startUtc = DateTime.utc(day.year, day.month, day.day).subtract(ist);
+    final endUtc = startUtc.add(const Duration(days: 1));
+    final rows = await Supabase.instance.client
+        .from('atlas_output')
+        .select('created_at,probability,entry,type,upbreakout')
+        .gte('created_at', startUtc.toIso8601String())
+        .lt('created_at', endUtc.toIso8601String())
+        .order('created_at', ascending: true);
+    return (rows as List).map((r) {
+      final m = r as Map<String, dynamic>;
+      return _Sig(
+        DateTime.parse(m['created_at'] as String).toLocal(),
+        ((m['probability'] as num?) ?? 0).toDouble(),
+        (m['type'] == 'Bull') || (m['upbreakout'] == true),
+        m['entry'] == true,
+      );
+    }).toList();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    final req = ++_req;
+    if (!silent && mounted) {
+      setState(() {
+        _status = _Status.loading;
+        _selected = null;
+      });
+    }
     try {
       final current = await _fetchCurrent();
       if (current == null) {
-        _current = null;
-        if (mounted) setState(() => _status = _Status.noData);
+        if (mounted && req == _req) setState(() => _status = _Status.noData);
         return;
       }
 
-      DateTime day = _latestWeekdayOnOrBefore(DateTime.now());
-      bool isToday = _isSameDate(day, DateTime.now());
-      _QualifyingSignal? found = await _fetchFirstQualifyingSignal(day);
-
-      int guard = 0;
-      while (found == null && guard < _kMaxLookbackDays) {
+      // Latest trading day that actually has candles (handles holidays).
+      var day = _latestWeekday(DateTime.now());
+      var bars = await _fetchBars(day, _symbol);
+      var guard = 0;
+      while (bars.isEmpty && guard < _kMaxLookbackDays) {
         day = _prevWeekday(day);
-        isToday = false;
-        found = await _fetchFirstQualifyingSignal(day);
+        bars = await _fetchBars(day, _symbol);
         guard++;
       }
+      final signals = bars.isEmpty ? <_Sig>[] : await _fetchSignals(day);
 
-      _current = current;
-      _lastEntry = found;
-      _lastEntryIsToday = isToday;
-      _lastEntryDate = found == null ? null : day;
-
-      if (mounted) setState(() => _status = _Status.hasData);
+      if (!mounted || req != _req) return;
+      setState(() {
+        _current = current;
+        _bars = bars;
+        _signals = signals;
+        _day = day;
+        _status = bars.isEmpty ? _Status.noData : _Status.ready;
+      });
     } catch (e) {
-      debugPrint('market sentiment fetch error: $e');
-      if (mounted && _current == null) setState(() => _status = _Status.error);
+      debugPrint('market sentiment card error: $e');
+      if (mounted && req == _req && (!silent || _current == null)) {
+        setState(() => _status = _Status.error);
+      }
     }
   }
 
-  // ── nav ─────────────────────────────────────────────────────────────────
+  // ── derived ─────────────────────────────────────────────────────────────
 
-  void _goChart() => Get.toNamed('/market-sentiments-chart');
+  List<_Sig> get _filtered => _signals
+      .where((s) => s.prob >= _minProb && (!_freshOnly || s.entry))
+      .toList();
 
-  void _openChart() {
-    Navigator.of(context).maybePop();
-    _goChart();
+  String get _dayLabel {
+    if (_day == null) return '';
+    if (_isToday) return 'Today';
+    return 'Last session · ${DateFormat('EEE, d MMM').format(_day!)}';
   }
 
-  void _openAccuracy() {
-    Navigator.of(context).maybePop();
-    Get.toNamed('/backtest/nifty');
-  }
+  void _openFull() => Get.toNamed('/market-sentiments-chart');
 
   void _openActionsSheet() {
     final p = _P.of(context);
@@ -397,8 +375,14 @@ class _MarketSentimentSection_IndexState
       isScrollControlled: true,
       builder: (_) => _ActionsSheet(
         p: p,
-        onChart: _openChart,
-        onAccuracy: _openAccuracy,
+        onChart: () {
+          Navigator.of(context).maybePop();
+          _openFull();
+        },
+        onAccuracy: () {
+          Navigator.of(context).maybePop();
+          Get.toNamed('/backtest/nifty');
+        },
       ),
     );
   }
@@ -408,393 +392,591 @@ class _MarketSentimentSection_IndexState
   @override
   Widget build(BuildContext context) {
     final p = _P.of(context);
-    final canOpenSheet =
-        _status == _Status.hasData || _status == _Status.noData;
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: canOpenSheet ? _openActionsSheet : null,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: p.border),
-            boxShadow: [
-              BoxShadow(
-                color: p.shadow,
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: _buildBody(p),
-          ),
+    return Padding(
+      padding: widget.margin,
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: p.border),
+          boxShadow: [
+            BoxShadow(
+                color: p.shadow, blurRadius: 18, offset: const Offset(0, 8)),
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 250),
+          alignment: Alignment.topCenter,
+          child: _body(p),
         ),
       ),
     );
   }
 
-  Widget _buildBody(_P p) {
+  Widget _body(_P p) {
     switch (_status) {
       case _Status.loading:
-        return _SkeletonHero(key: const ValueKey('loading'), p: p);
+        return SizedBox(
+          height: 220,
+          child: Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child:
+                  CircularProgressIndicator(strokeWidth: 2.4, color: p.accent),
+            ),
+          ),
+        );
       case _Status.error:
-        return _ErrorInline(
-            key: const ValueKey('error'), p: p, onRetry: _refresh);
-      case _Status.noData:
-        return _NoSignalInline(key: const ValueKey('noData'), p: p);
-      case _Status.hasData:
-        return _Hero(
-          key: const ValueKey('hasData'),
+        return _Message(
           p: p,
-          cur: _current!,
-          lastEntry: _lastEntry,
-          lastEntryIsToday: _lastEntryIsToday,
-          lastEntryDate: _lastEntryDate,
-          live: _isLive,
+          icon: Icons.cloud_off_rounded,
+          color: p.bear,
+          text: "Couldn't load market sentiment",
+          action: 'Retry',
+          onAction: _load,
+        );
+      case _Status.noData:
+        return _Message(
+          p: p,
+          icon: Icons.event_busy_rounded,
+          color: p.mutedText,
+          text: 'No price data found for the latest session',
+          action: 'Reload',
+          onAction: _load,
+        );
+      case _Status.ready:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header(p),
+            const SizedBox(height: 12),
+            _meterRow(p),
+            const SizedBox(height: 12),
+            _chartBlock(p),
+            const SizedBox(height: 10),
+            _filters(p),
+            if (_selected != null) ...[
+              const SizedBox(height: 10),
+              _selectedStrip(p, _selected!),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              'A guide, not investment advice. Markets can surprise, and past results don\'t promise future ones.',
+              style:
+                  TextStyle(fontSize: 10.5, height: 1.35, color: p.mutedText),
+            ),
+          ],
         );
     }
   }
-}
 
-// ============================================================================
-// HERO — current read (latest row) + trend chips + last fresh move
-// ============================================================================
+  // ── header ──────────────────────────────────────────────────────────────
 
-class _Hero extends StatelessWidget {
-  final _P p;
-  final _Current cur;
-  final _QualifyingSignal? lastEntry;
-  final bool lastEntryIsToday;
-  final DateTime? lastEntryDate;
-  final bool live;
-
-  const _Hero({
-    super.key,
-    required this.p,
-    required this.cur,
-    required this.lastEntry,
-    required this.lastEntryIsToday,
-    required this.lastEntryDate,
-    required this.live,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final m = cur.mood;
-    final dirColor = m.color(p);
-    final c2 = Color.lerp(dirColor, p.accent, 0.55)!;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [dirColor, c2],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: dirColor.withValues(alpha: 0.28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Live/updated label + time
-          Row(
-            children: [
-              if (live) ...[
-                const _PulsingDot(color: Color(0xFF10B981), pulse: true),
-                const SizedBox(width: 6),
-                const Text(
-                  'LIVE',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  'Latest read, ${timeago.format(cur.ts)}',
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white70),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
+  Widget _header(_P p) {
+    final live = _isToday;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('Market Sentiment',
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: p.titleText)),
+              const SizedBox(height: 2),
+              Row(children: [
+                if (live) ...[
+                  _Dot(color: const Color(0xFF10B981)),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    '$_dayLabel · ${_kBarMinutes}m chart',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: p.subText),
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: _openActionsSheet,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(Icons.info_outline_rounded, size: 19, color: p.subText),
+          ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: _openFull,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(Icons.open_in_full_rounded, size: 18, color: p.subText),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── meter ───────────────────────────────────────────────────────────────
+
+  Widget _meterRow(_P p) {
+    final c = _current!;
+    final col = c.dir == 1 ? p.bull : (c.dir == -1 ? p.bear : p.neutral);
+    final strength = c.dir == 0 ? 'No clear winner' : _strength(c.prob);
+    final icon = c.dir == 1
+        ? Icons.trending_up_rounded
+        : (c.dir == -1
+            ? Icons.trending_down_rounded
+            : Icons.trending_flat_rounded);
+
+    return GestureDetector(
+        onTap: _openActionsSheet,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: col.withValues(alpha: p.dark ? 0.10 : 0.07),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: col.withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            children: [
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: c.score),
+                  duration: const Duration(milliseconds: 1100),
+                  curve: Curves.easeOutBack,
+                  builder: (_, v, __) => SizedBox(
+                    width: 150,
+                    height: 80,
+                    child: CustomPaint(
+                      painter: _MeterPainter(
+                        score: v,
+                        bear: p.bear,
+                        neutral: p.neutral,
+                        bull: p.bull,
+                        needle: p.titleText,
+                        tick: p.mutedText,
+                        hub: p.surface,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: 150,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Bear',
+                            style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.bear)),
+                        Text('Bull',
+                            style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.bull)),
+                      ],
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Icon(m.icon, color: Colors.white, size: 26),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            m.headline,
-                            style: const TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
+                    Row(children: [
+                      Icon(icon, size: 20, color: col),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(c.label,
+                            style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                                color: col)),
+                      ),
+                    ]),
+                    const SizedBox(height: 2),
                     Text(
-                      '${m.plain}. ${cur.summary}',
-                      style: const TextStyle(
-                          fontSize: 13, height: 1.35, color: Colors.white),
+                      c.dir == 0
+                          ? strength
+                          : '$strength · ${c.prob.round()}% sure',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: p.titleText),
                     ),
+                    if (c.gauges.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(c.gauges,
+                          style: TextStyle(fontSize: 11.5, color: p.subText)),
+                    ],
+                    const SizedBox(height: 2),
+                    Text('Updated ${timeago.format(c.ts)}',
+                        style: TextStyle(fontSize: 10.5, color: p.mutedText)),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Column(
-                children: [
-                  _Ring(value: cur.probability, size: 60),
-                  const SizedBox(height: 4),
-                  Text(
-                    _confidence(cur.probability),
-                    style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white70),
-                  ),
-                ],
-              ),
             ],
           ),
-          if (cur.total > 0) ...[
-            const SizedBox(height: 12),
-            _VoteBar(pos: cur.positive, neut: cur.neutral, neg: cur.negative),
-          ],
-          const SizedBox(height: 12),
-          // Current trend row
-          Row(
-            children: [
-              Expanded(
-                child:
-                    _TrendTile(label: 'Short-term', trend: cur.shortterm, p: p),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child:
-                    _TrendTile(label: 'Long-term', trend: cur.longterm, p: p),
-              ),
-            ],
-          ),
-          if (cur.upBreakout || cur.lowBreakout) ...[
-            const SizedBox(height: 8),
-            _GlassChip(
-              icon: cur.upBreakout ? Icons.north_rounded : Icons.south_rounded,
-              label: cur.upBreakout
-                  ? 'Broke above recent high'
-                  : 'Broke below recent low',
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _lastEntryText(),
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded,
-                  color: Colors.white.withValues(alpha: 0.7), size: 20),
-            ],
-          ),
-        ],
-      ),
-    );
+        ));
   }
 
-  String _lastEntryText() {
-    final e = lastEntry;
-    if (e == null) return 'No strong fresh move in the last few trading days';
-    final day = lastEntryIsToday
-        ? 'Today'
-        : DateFormat('EEE, d MMM').format(lastEntryDate!);
-    final dir = e.isBull ? 'up' : 'down';
-    return 'Last strong move: $dir · $day, ${DateFormat('h:mm a').format(e.ts)}';
-  }
-}
+  // ── chart ───────────────────────────────────────────────────────────────
 
-class _TrendTile extends StatelessWidget {
-  final String label;
-  final String trend;
-  final _P p;
-  const _TrendTile({required this.label, required this.trend, required this.p});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-      ),
-      child: Row(
-        children: [
-          Icon(_trendIcon(trend), size: 16, color: Colors.white),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white70)),
-                Text(_trendWord(trend),
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GlassChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  const _GlassChip({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 11, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Ring extends StatelessWidget {
-  final double value; // 0..100
-  final double size;
-  const _Ring({required this.value, this.size = 60});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: size,
-              height: size,
-              child: CircularProgressIndicator(
-                value: (value / 100).clamp(0.0, 1.0),
-                strokeWidth: size * 0.11,
-                strokeCap: StrokeCap.round,
-                backgroundColor: Colors.white24,
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-              ),
-            ),
-            Text(
-              '${value.round()}%',
-              style: TextStyle(
-                fontSize: size * 0.26,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-          ],
+  Widget _symbolSwitch(_P p) => Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: p.chip,
+          borderRadius: BorderRadius.circular(11),
         ),
-      );
-}
-
-class _VoteBar extends StatelessWidget {
-  final int pos, neut, neg;
-  const _VoteBar({required this.pos, required this.neut, required this.neg});
-
-  @override
-  Widget build(BuildContext context) {
-    if (pos + neut + neg == 0) return const SizedBox.shrink();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(3),
-      child: SizedBox(
-        height: 6,
-        child: Row(children: [
-          if (pos > 0)
-            Expanded(
-                flex: pos,
-                child: Container(color: Colors.white.withValues(alpha: 0.95))),
-          if (neut > 0)
-            Expanded(
-                flex: neut,
-                child: Container(color: Colors.white.withValues(alpha: 0.45))),
-          if (neg > 0)
-            Expanded(
-                flex: neg,
-                child: Container(color: Colors.white.withValues(alpha: 0.2))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final s in _kSymbols)
+            GestureDetector(
+              onTap: () {
+                if (s == _symbol) return;
+                setState(() => _symbol = s);
+                _load();
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: s == _symbol ? p.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(_symLabel(s),
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: s == _symbol ? Colors.white : p.subText)),
+              ),
+            ),
         ]),
+      );
+
+  Widget _chartBlock(_P p) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _symbolSwitch(p),
+        const SizedBox(height: 8),
+        Wrap(spacing: 12, runSpacing: 2, children: [
+          _Legend('▲', p.bull, 'Fresh up', p),
+          _Legend('▼', p.bear, 'Fresh down', p),
+          _Legend('◆', p.bull, 'Up signal', p),
+          _Legend('■', p.bear, 'Down signal', p),
+        ]),
+        const SizedBox(height: 4),
+        SizedBox(height: 260, child: _chart(p)),
+      ],
+    );
+  }
+
+  ScatterSeries<_Marker, DateTime> _series(
+    List<_Marker> pts, {
+    required Color color,
+    required Color border,
+    required DataMarkerType shape,
+    required double size,
+  }) =>
+      ScatterSeries<_Marker, DateTime>(
+        dataSource: pts,
+        xValueMapper: (m, _) => m.ts,
+        yValueMapper: (m, _) => m.price,
+        color: color,
+        markerSettings: MarkerSettings(
+          isVisible: true,
+          width: size,
+          height: size,
+          shape: shape,
+          color: color,
+          borderColor: border,
+          borderWidth: 1.4,
+        ),
+        animationDuration: 0,
+        enableTooltip: false,
+        onPointTap: (args) {
+          final i = args.pointIndex;
+          if (i != null && i < pts.length) {
+            setState(() => _selected = pts[i].sig);
+          }
+        },
+      );
+
+  Widget _chart(_P p) {
+    final byKey = {for (final b in _bars) b.ts.millisecondsSinceEpoch: b};
+
+    final bigUp = <_Marker>[], bigDown = <_Marker>[];
+    final smallUp = <_Marker>[], smallDown = <_Marker>[];
+
+    for (final s in _filtered) {
+      final b = byKey[_bucket(s.ts).millisecondsSinceEpoch];
+      if (b == null) continue;
+      final range = (b.high - b.low).abs();
+      final off = range > 0
+          ? range * (s.entry ? 0.35 : 0.15)
+          : b.close * (s.entry ? 0.001 : 0.0005);
+      if (s.isBull) {
+        final m = _Marker(b.ts, b.high + off, s);
+        (s.entry ? bigUp : smallUp).add(m);
+      } else {
+        final m = _Marker(b.ts, b.low - off, s);
+        (s.entry ? bigDown : smallDown).add(m);
+      }
+    }
+
+    final grid = p.mutedText.withValues(alpha: 0.18);
+    final lbl = p.subText;
+    final border = p.dark ? Colors.white : const Color(0xFF0D0F14);
+    final d = _day!;
+
+    return SfCartesianChart(
+      backgroundColor: Colors.transparent,
+      plotAreaBorderWidth: 0,
+      margin: const EdgeInsets.only(left: 0, right: 4, top: 4, bottom: 0),
+      zoomPanBehavior: _zoom,
+      legend: const Legend(isVisible: false),
+      primaryXAxis: DateTimeAxis(
+        minimum: DateTime(d.year, d.month, d.day, 9, 15),
+        maximum: DateTime(d.year, d.month, d.day, 15, 30),
+        intervalType: DateTimeIntervalType.minutes,
+        interval: 60,
+        dateFormat: DateFormat('h a'),
+        axisLine: AxisLine(width: 0.5, color: grid),
+        majorGridLines: MajorGridLines(width: 0.3, color: grid),
+        majorTickLines: const MajorTickLines(size: 0),
+        labelStyle: TextStyle(fontSize: 10, color: lbl),
+        edgeLabelPlacement: EdgeLabelPlacement.shift,
       ),
+      primaryYAxis: NumericAxis(
+        opposedPosition: true,
+        numberFormat: NumberFormat('#,###'),
+        axisLine: const AxisLine(width: 0),
+        majorTickLines: const MajorTickLines(size: 0),
+        majorGridLines: MajorGridLines(width: 0.3, color: grid),
+        labelStyle: TextStyle(fontSize: 10, color: lbl),
+      ),
+      series: <CartesianSeries>[
+        CandleSeries<_Bar, DateTime>(
+          dataSource: _bars,
+          xValueMapper: (b, _) => b.ts,
+          openValueMapper: (b, _) => b.open,
+          highValueMapper: (b, _) => b.high,
+          lowValueMapper: (b, _) => b.low,
+          closeValueMapper: (b, _) => b.close,
+          bullColor: p.bull,
+          bearColor: p.bear,
+          enableSolidCandles: true,
+          animationDuration: 0,
+        ),
+        if (smallUp.isNotEmpty)
+          _series(smallUp,
+              color: p.bull,
+              border: border,
+              shape: DataMarkerType.diamond,
+              size: 8),
+        if (smallDown.isNotEmpty)
+          _series(smallDown,
+              color: p.bear,
+              border: border,
+              shape: DataMarkerType.rectangle,
+              size: 7),
+        if (bigUp.isNotEmpty)
+          _series(bigUp,
+              color: p.bull,
+              border: border,
+              shape: DataMarkerType.triangle,
+              size: 15),
+        if (bigDown.isNotEmpty)
+          _series(bigDown,
+              color: p.bear,
+              border: border,
+              shape: DataMarkerType.invertedTriangle,
+              size: 15),
+      ],
+    );
+  }
+
+  // ── filters ─────────────────────────────────────────────────────────────
+
+  Widget _filters(_P p) {
+    final shown = _filtered.length;
+    final accent = p.accent;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      decoration: BoxDecoration(
+        color: p.chip,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text('Min confidence',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.titleText)),
+            ),
+            Text('${_minProb.round()}%',
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w800, color: accent)),
+            const SizedBox(width: 10),
+            GestureDetector(
+              onTap: () => setState(() => _freshOnly = !_freshOnly),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: _freshOnly
+                      ? accent.withValues(alpha: 0.15)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: _freshOnly
+                          ? accent.withValues(alpha: 0.6)
+                          : p.border),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.flag_rounded,
+                      size: 12, color: _freshOnly ? accent : p.subText),
+                  const SizedBox(width: 4),
+                  Text('Fresh only',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: _freshOnly ? accent : p.subText)),
+                ]),
+              ),
+            ),
+          ]),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: accent,
+              thumbColor: accent,
+              inactiveTrackColor: p.border,
+              overlayColor: accent.withValues(alpha: 0.15),
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+            ),
+            child: Slider(
+              value: _minProb,
+              min: 50,
+              max: 95,
+              divisions: 9,
+              onChanged: (v) => setState(() {
+                _minProb = v;
+                if (_selected != null && _selected!.prob < v) _selected = null;
+              }),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              '$shown of ${_signals.length} signals shown · tap a marker for details',
+              style: TextStyle(fontSize: 11, color: p.mutedText),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _selectedStrip(_P p, _Sig s) {
+    final col = s.isBull ? p.bull : p.bear;
+    final bar = _bars.cast<_Bar?>().firstWhere(
+          (b) => b!.ts == _bucket(s.ts),
+          orElse: () => null,
+        );
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: col.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: col.withValues(alpha: 0.35)),
+      ),
+      child: Row(children: [
+        Icon(s.isBull ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+            color: col, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${s.isBull ? 'Bullish' : 'Bearish'} · ${_strength(s.prob)}${s.entry ? ' · Fresh move' : ''}',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: p.titleText),
+              ),
+              Text(
+                '${DateFormat('h:mm a').format(s.ts)}'
+                '${bar != null ? ' · price ${NumberFormat('#,##0.0').format(bar.close)}' : ''}',
+                style: TextStyle(fontSize: 11.5, color: p.subText),
+              ),
+            ],
+          ),
+        ),
+        Text('${s.prob.round()}%',
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w800, color: col)),
+        const SizedBox(width: 4),
+        InkWell(
+          onTap: () => setState(() => _selected = null),
+          child: Icon(Icons.close_rounded, size: 16, color: p.mutedText),
+        ),
+      ]),
     );
   }
 }
 
-class _PulsingDot extends StatefulWidget {
+// ============================================================================
+// SMALL WIDGETS
+// ============================================================================
+
+class _Legend extends StatelessWidget {
+  final String glyph, text;
   final Color color;
-  final bool pulse;
-  const _PulsingDot({required this.color, this.pulse = true});
+  final _P p;
+  const _Legend(this.glyph, this.color, this.text, this.p);
 
   @override
-  State<_PulsingDot> createState() => _PulsingDotState();
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(glyph, style: TextStyle(fontSize: 10.5, color: color)),
+        const SizedBox(width: 3),
+        Text(text, style: TextStyle(fontSize: 10.5, color: p.subText)),
+      ]);
 }
 
-class _PulsingDotState extends State<_PulsingDot>
-    with SingleTickerProviderStateMixin {
+class _Dot extends StatefulWidget {
+  final Color color;
+  const _Dot({required this.color});
+  @override
+  State<_Dot> createState() => _DotState();
+}
+
+class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1200),
@@ -807,185 +989,137 @@ class _PulsingDotState extends State<_PulsingDot>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final dot = Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
-    );
-    if (!widget.pulse) return dot;
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.35, end: 1.0).animate(_c),
-      child: dot,
-    );
-  }
-}
-
-// ============================================================================
-// SKELETON (loading)
-// ============================================================================
-
-class _SkeletonHero extends StatefulWidget {
-  final _P p;
-  const _SkeletonHero({super.key, required this.p});
-
-  @override
-  State<_SkeletonHero> createState() => _SkeletonHeroState();
-}
-
-class _SkeletonHeroState extends State<_SkeletonHero>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  Widget _bar(double width, double height, {double radius = 6}) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: widget.p.border,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.45, end: 0.9).animate(_c),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: widget.p.border.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(24),
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: Tween<double>(begin: 0.35, end: 1).animate(_c),
+        child: Container(
+          width: 6,
+          height: 6,
+          decoration:
+              BoxDecoration(shape: BoxShape.circle, color: widget.color),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _bar(110, 10),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _bar(26, 26, radius: 8),
-                const SizedBox(width: 10),
-                _bar(150, 18),
-                const Spacer(),
-                _bar(52, 52, radius: 26),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _bar(double.infinity, 6),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _bar(double.infinity, 40, radius: 12)),
-                const SizedBox(width: 8),
-                Expanded(child: _bar(double.infinity, 40, radius: 12)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      );
 }
 
-// ============================================================================
-// NO DATA (inline)
-// ============================================================================
-
-class _NoSignalInline extends StatelessWidget {
+class _Message extends StatelessWidget {
   final _P p;
-  const _NoSignalInline({super.key, required this.p});
+  final IconData icon;
+  final Color color;
+  final String text, action;
+  final VoidCallback onAction;
+  const _Message({
+    required this.p,
+    required this.icon,
+    required this.color,
+    required this.text,
+    required this.action,
+    required this.onAction,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.visibility_outlined, size: 18, color: p.mutedText),
+  Widget build(BuildContext context) => Row(children: [
+        Icon(icon, size: 18, color: color),
         const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'No reading yet',
-                style: TextStyle(
-                  fontSize: 14,
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: p.titleText,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'New reads appear here as soon as Atlas produces them.',
-                style: TextStyle(fontSize: 12, color: p.mutedText),
-              ),
-            ],
-          ),
-        ),
-        Icon(Icons.chevron_right_rounded, color: p.mutedText, size: 20),
-      ],
-    );
-  }
-}
-
-// ============================================================================
-// ERROR (inline)
-// ============================================================================
-
-class _ErrorInline extends StatelessWidget {
-  final _P p;
-  final VoidCallback onRetry;
-  const _ErrorInline({super.key, required this.p, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(Icons.cloud_off_rounded, size: 18, color: p.bear),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            "Couldn't load signal data",
-            style: TextStyle(
-                fontSize: 13, fontWeight: FontWeight.w700, color: p.titleText),
-          ),
+                  color: p.titleText)),
         ),
         GestureDetector(
-          onTap: onRetry,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.refresh_rounded, size: 14, color: p.accent),
-              const SizedBox(width: 4),
-              Text('Retry',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: p.accent)),
-            ],
-          ),
+          onTap: onAction,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.refresh_rounded, size: 14, color: p.accent),
+            const SizedBox(width: 4),
+            Text(action,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: p.accent)),
+          ]),
         ),
-      ],
-    );
-  }
+      ]);
 }
+
 // ============================================================================
-// ACTIONS SHEET — info is calm & muted, the two CTAs are the focus
-// Drop-in replacement: same constructor (p, onChart, onAccuracy).
-// Replace the old _GuideRow, _ActionsSheet and _SheetButton classes with this.
-// Needs: import 'dart:math' as math;  (add at top of file)
+// METER PAINTER
+//   score: -100 (strong bearish) … 0 (undecided) … +100 (strong bullish)
+//   The "70" tick marks sit where confidence crosses the Strong threshold.
+// ============================================================================
+
+class _MeterPainter extends CustomPainter {
+  final double score;
+  final Color bear, neutral, bull, needle, tick, hub;
+  const _MeterPainter({
+    required this.score,
+    required this.bear,
+    required this.neutral,
+    required this.bull,
+    required this.needle,
+    required this.tick,
+    required this.hub,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 12.0;
+    final center = Offset(size.width / 2, size.height - 8);
+    final radius = math.min(size.width / 2 - stroke, size.height - 22);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // Track: bearish → undecided → bullish
+    canvas.drawArc(
+      rect,
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          startAngle: math.pi,
+          endAngle: 2 * math.pi,
+          colors: [bear, neutral, bull],
+        ).createShader(rect),
+    );
+
+    // Strong-zone ticks at ±70
+    double angleFor(double sc) =>
+        math.pi + ((sc.clamp(-100, 100) + 100) / 200) * math.pi;
+    final tickPaint = Paint()
+      ..color = tick
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    for (final sc in const [-_kStrongProb, _kStrongProb]) {
+      final a = angleFor(sc);
+      final dir = Offset(math.cos(a), math.sin(a));
+      canvas.drawLine(center + dir * (radius - stroke / 2 - 5),
+          center + dir * (radius + stroke / 2 + 4), tickPaint);
+    }
+
+    // Needle
+    final a = angleFor(score);
+    final dir = Offset(math.cos(a), math.sin(a));
+    canvas.drawLine(
+      center,
+      center + dir * (radius - stroke / 2 - 4),
+      Paint()
+        ..color = needle
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(center, 7, Paint()..color = needle);
+    canvas.drawCircle(center, 3, Paint()..color = hub);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MeterPainter o) =>
+      o.score != score || o.needle != needle || o.tick != tick;
+}
+
+// ============================================================================
+// ACTIONS SHEET — calm info + two CTAs
 // ============================================================================
 
 class _ActionsSheet extends StatefulWidget {
@@ -1021,7 +1155,6 @@ class _ActionsSheetState extends State<_ActionsSheet>
     super.dispose();
   }
 
-  /// Staggered fade + slide-up for a section.
   Widget _stagger(double start, double end, Widget child) {
     final anim = CurvedAnimation(
       parent: _enter,
@@ -1050,60 +1183,48 @@ class _ActionsSheetState extends State<_ActionsSheet>
       constraints: BoxConstraints(maxHeight: maxH),
       padding: EdgeInsets.fromLTRB(16, 10, 16, 14 + bottomInset),
       decoration: BoxDecoration(
-        color: p.sheetBg,
+        color: p.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Handle
           Container(
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: p.sheetHandle,
+              color: p.border,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
           const SizedBox(height: 14),
-
-          // Scrollable calm info area (safe on small screens)
           Flexible(
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header
                   _stagger(
                     0.0,
                     0.35,
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Market Sentiments',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                            color: p.titleText,
-                          ),
-                        ),
+                        Text('Market Sentiments',
+                            style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                                color: p.titleText)),
                         const SizedBox(height: 3),
                         Text(
                           'Is the market mood positive or negative right now?',
                           style: TextStyle(
-                            fontSize: 13,
-                            height: 1.3,
-                            color: p.subText,
-                          ),
+                              fontSize: 13, height: 1.3, color: p.subText),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 14),
-
-                  // Legend (muted)
                   _stagger(
                     0.1,
                     0.5,
@@ -1148,8 +1269,6 @@ class _ActionsSheetState extends State<_ActionsSheet>
                     ),
                   ),
                   const SizedBox(height: 14),
-
-                  // Tips (muted)
                   _stagger(
                     0.18,
                     0.6,
@@ -1157,25 +1276,26 @@ class _ActionsSheetState extends State<_ActionsSheet>
                       children: [
                         _TipRow(
                           p: p,
-                          icon: Icons.how_to_vote_rounded,
-                          bold: 'The bar:',
+                          icon: Icons.speed_rounded,
+                          bold: 'The meter:',
                           text:
-                              'Many market signals each vote up, down or unsure.',
+                              'Needle left is bearish, right is bullish. Past the tick marks (70%) means a strong signal.',
                         ),
                         const SizedBox(height: 8),
                         _TipRow(
                           p: p,
-                          icon: Icons.schedule_rounded,
-                          bold: 'Short vs long-term:',
+                          icon: Icons.flag_rounded,
+                          bold: 'Fresh moves:',
                           text:
-                              'Today\'s mood vs the bigger picture. If both agree, trust it more.',
+                              'Big arrows on the chart mark the first signal after a change in direction.',
                         ),
                         const SizedBox(height: 8),
                         _TipRow(
                           p: p,
                           icon: Icons.percent_rounded,
-                          bold: 'The % ring:',
-                          text: 'How sure we are. Higher means more confident.',
+                          bold: 'Min confidence:',
+                          text:
+                              'The slider hides signals the engine is less sure about.',
                         ),
                       ],
                     ),
@@ -1185,8 +1305,6 @@ class _ActionsSheetState extends State<_ActionsSheet>
               ),
             ),
           ),
-
-          // CTAs — the focus
           _stagger(
             0.25,
             0.8,
@@ -1248,8 +1366,6 @@ class _ActionsSheetState extends State<_ActionsSheet>
             ),
           ),
           const SizedBox(height: 12),
-
-          // Disclaimer (muted)
           _stagger(
             0.5,
             1.0,
@@ -1268,10 +1384,6 @@ class _ActionsSheetState extends State<_ActionsSheet>
     );
   }
 }
-
-// ----------------------------------------------------------------------------
-// Legend chip — muted container, only the icon carries color
-// ----------------------------------------------------------------------------
 
 class _LegendChip extends StatelessWidget {
   final _P p;
@@ -1316,31 +1428,22 @@ class _LegendChip extends StatelessWidget {
                 },
               ),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: p.titleText,
-                ),
-              ),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: p.titleText)),
             ],
           ),
           const SizedBox(height: 3),
-          Text(
-            hint,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: p.mutedText),
-          ),
+          Text(hint,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, color: p.mutedText)),
         ],
       ),
     );
   }
 }
-
-// ----------------------------------------------------------------------------
-// One-line plain explainer: icon + short sentence (muted)
-// ----------------------------------------------------------------------------
 
 class _TipRow extends StatelessWidget {
   final _P p;
@@ -1370,10 +1473,8 @@ class _TipRow extends StatelessWidget {
               children: [
                 TextSpan(
                   text: '$bold ',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: p.subText,
-                  ),
+                  style:
+                      TextStyle(fontWeight: FontWeight.w700, color: p.subText),
                 ),
                 TextSpan(text: text),
               ],
@@ -1385,10 +1486,6 @@ class _TipRow extends StatelessWidget {
     );
   }
 }
-
-// ----------------------------------------------------------------------------
-// CTA card: animated visual + title + subtitle + a real button
-// ----------------------------------------------------------------------------
 
 class _CtaCard extends StatefulWidget {
   final _P p;
@@ -1423,8 +1520,6 @@ class _CtaCardState extends State<_CtaCard> {
     final f = widget.filled;
     final titleC = f ? Colors.white : p.titleText;
     final subC = f ? Colors.white.withValues(alpha: 0.85) : p.subText;
-
-    // Button colors: white on the gradient card, solid accent on the light card
     final btnBg = f ? Colors.white : p.accent;
     final btnFg = f ? p.accent : Colors.white;
 
@@ -1464,21 +1559,17 @@ class _CtaCardState extends State<_CtaCard> {
               SizedBox(
                   height: 62, width: double.infinity, child: widget.visual),
               const SizedBox(height: 12),
-              Text(
-                widget.title,
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                  color: titleC,
-                ),
-              ),
+              Text(widget.title,
+                  style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                      color: titleC)),
               const SizedBox(height: 3),
               Expanded(
-                child: Text(
-                  widget.subtitle,
-                  style: TextStyle(fontSize: 12.5, height: 1.35, color: subC),
-                ),
+                child: Text(widget.subtitle,
+                    style:
+                        TextStyle(fontSize: 12.5, height: 1.35, color: subC)),
               ),
               const SizedBox(height: 10),
               Container(
@@ -1494,16 +1585,13 @@ class _CtaCardState extends State<_CtaCard> {
                     Icon(widget.buttonIcon, size: 17, color: btnFg),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text(
-                        widget.buttonLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: btnFg,
-                        ),
-                      ),
+                      child: Text(widget.buttonLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: btnFg)),
                     ),
                     const SizedBox(width: 4),
                     Icon(Icons.arrow_forward_rounded, size: 16, color: btnFg),
@@ -1518,13 +1606,9 @@ class _CtaCardState extends State<_CtaCard> {
   }
 }
 
-// ----------------------------------------------------------------------------
-// Painter: line draws itself, signal dots pop in, last dot pulses
-// ----------------------------------------------------------------------------
-
 class _SignalsPainter extends CustomPainter {
-  final double progress; // 0..1 line draw
-  final double pulse; // 0..1 looping
+  final double progress;
+  final double pulse;
   _SignalsPainter({required this.progress, required this.pulse});
 
   static const _ys = [0.75, 0.58, 0.66, 0.38, 0.50, 0.22, 0.34, 0.10];
@@ -1584,11 +1668,7 @@ class _SignalsPainter extends CustomPainter {
         );
       }
       canvas.drawCircle(c, 5.5 * pop, Paint()..color = Colors.white);
-      canvas.drawCircle(
-        c,
-        2.6 * pop,
-        Paint()..color = const Color(0xFF6366F1),
-      );
+      canvas.drawCircle(c, 2.6 * pop, Paint()..color = const Color(0xFF6366F1));
     }
   }
 
@@ -1597,13 +1677,9 @@ class _SignalsPainter extends CustomPainter {
       old.progress != progress || old.pulse != pulse;
 }
 
-// ----------------------------------------------------------------------------
-// Painter: bars grow in a stagger, latest bar breathes
-// ----------------------------------------------------------------------------
-
 class _BarsPainter extends CustomPainter {
-  final double progress; // 0..1
-  final double pulse; // 0..1 looping
+  final double progress;
+  final double pulse;
   final Color color;
   final Color track;
   _BarsPainter({

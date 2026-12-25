@@ -3,23 +3,24 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:optionxi/Components/cust_floating_ai.dart';
+import 'package:intl/intl.dart';
+import 'package:optionxi/Main_Pages/ScreenerPro/act_saved_screeners.dart';
 import 'package:optionxi/Main_Pages/ScreenerPro/premium_card.dart';
+import 'package:optionxi/Main_Pages/StockPages/act_stock_detail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 // ═══════════════════════════════════════════════════════════════
-//  STOCK SCREENER PRO — Modern Redesign
-//  • New user? A friendly bottom sheet suggests ready-made
-//    scanners (real Supabase patterns) or lets them build their own.
-//  • Every filter shows a plain-English explanation.
-//  • Run & Save live in a sticky bottom bar.
-//  • Ready-made scanners are a horizontal card strip + "See all" sheet.
-//  • All data / save / subscription logic is unchanged.
+//  STOCK SCREENER PRO — redesign
+//  • Flat, warm-neutral look (no gradients, no neon "AI" colours)
+//  • Rules read like sentences: "Current price · is above · 50-day trend line"
+//  • First open: sheet suggests ready-made scanners with plain-English rules
+//  • Tap a result → opens the real detail page (data passed directly)
+//  • Models / services / theme live here and are reused by SavedScannersPage
 // ═══════════════════════════════════════════════════════════════
 
 // ─────────────────────────────────────────────
-// PLAN LIMITS (static — update here when plans change)
+// PLAN LIMITS
 // ─────────────────────────────────────────────
 const int kFreeScreenerLimit = 10;
 const int kBasicScreenerLimit = 30;
@@ -48,6 +49,8 @@ class SubscriptionInfo {
     this.planKey,
   });
 
+  bool get isTopPlan => planKey?.toLowerCase() == 'max';
+
   static const free =
       SubscriptionInfo(isPremium: false, limit: kFreeScreenerLimit);
 }
@@ -75,7 +78,6 @@ class SubscriptionService {
           return SubscriptionInfo.free;
         }
       }
-
       return SubscriptionInfo(
         isPremium: true,
         limit: screenerLimitForPlan(planKey),
@@ -88,261 +90,431 @@ class SubscriptionService {
 }
 
 // ─────────────────────────────────────────────
-// DATA MODELS
+// THEME  (public — SavedScannersPage reuses it)
+// Warm paper + ink, one burnt-orange accent. Flat surfaces.
 // ─────────────────────────────────────────────
 
-class GeneratedDataModel {
-  final int id;
-  final String stckname;
-  final double? currMonthVol;
-  final double? currMonthHigh;
-  final double? currMonthLow;
-  final double? currMonthClose;
-  final double? currMonthOpen;
-  final double? prevMonthHigh;
-  final double? prevMonthLow;
-  final double? prevMonthClose;
-  final double? prevMonthOpen;
-  final double? currWeekVol;
-  final double? currWeekHigh;
-  final double? currWeekLow;
-  final double? currWeekClose;
-  final double? currWeekOpen;
-  final double? currWeekRsi14;
-  final double? currWeekEma20;
-  final double? currWeekSma20;
-  final double? currWeekEma50;
-  final double? currWeekSma50;
-  final double? prevWeekVol;
-  final double? prevWeekHigh;
-  final double? prevWeekLow;
-  final double? prevWeekClose;
-  final double? prevWeekOpen;
-  final double open;
-  final double close;
-  final double high;
-  final double low;
-  final double vol;
-  final double pcnt;
-  final double? ema10;
-  final double? ema20;
-  final double? ema50;
-  final double? ema100;
-  final double? ema150;
-  final double? ema200;
-  final double? sma10;
-  final double? sma20;
-  final double? sma50;
-  final double? sma100;
-  final double? sma150;
-  final double? sma200;
-  final double? rsi14;
-  final double? prevDayHigh;
-  final double? prevDay2High;
-  final double? prevDay3High;
-  final double? prevDay4High;
-  final double? prevDay5High;
-  final double? prevDayClose;
-  final double? prevDay2Close;
-  final double? prevDay3Close;
-  final double? prevDay4Close;
-  final double? prevDay5Close;
-  final double? prevDay6Close;
-  final double? prevDay7Close;
-  final double? prevDayOpen;
-  final double? prevDayLow;
-  final double? prevDay2Low;
-  final double? prevDay3Low;
-  final double? prevDay4Low;
-  final double? prevDay5Low;
-  final double? prevDayVol;
-  final double? prevDay2Vol;
-  final double? prevDay3Vol;
-  final double? prevDay4Vol;
-  final double? prevDay5Vol;
-  final double? max250High;
-  final double? min250Low;
-  final double? weekMax52High;
-  final double? weekMin52Low;
-  final double? currDaySma5Volume;
-  final String? sec;
+class Sx {
+  final bool dark;
+  const Sx(this.dark);
+  factory Sx.of(BuildContext context) =>
+      Sx(Theme.of(context).brightness == Brightness.dark);
 
-  GeneratedDataModel({
-    required this.id,
-    required this.stckname,
-    this.currMonthVol,
-    this.currMonthHigh,
-    this.currMonthLow,
-    this.currMonthClose,
-    this.currMonthOpen,
-    this.prevMonthHigh,
-    this.prevMonthLow,
-    this.prevMonthClose,
-    this.prevMonthOpen,
-    this.currWeekVol,
-    this.currWeekHigh,
-    this.currWeekLow,
-    this.currWeekClose,
-    this.currWeekOpen,
-    this.currWeekRsi14,
-    this.currWeekEma20,
-    this.currWeekSma20,
-    this.currWeekEma50,
-    this.currWeekSma50,
-    this.prevWeekVol,
-    this.prevWeekHigh,
-    this.prevWeekLow,
-    this.prevWeekClose,
-    this.prevWeekOpen,
-    required this.open,
-    required this.close,
-    required this.high,
-    required this.low,
-    required this.vol,
-    required this.pcnt,
-    this.ema10,
-    this.ema20,
-    this.ema50,
-    this.ema100,
-    this.ema150,
-    this.ema200,
-    this.sma10,
-    this.sma20,
-    this.sma50,
-    this.sma100,
-    this.sma150,
-    this.sma200,
-    this.rsi14,
-    this.prevDayHigh,
-    this.prevDay2High,
-    this.prevDay3High,
-    this.prevDay4High,
-    this.prevDay5High,
-    this.prevDayClose,
-    this.prevDay2Close,
-    this.prevDay3Close,
-    this.prevDay4Close,
-    this.prevDay5Close,
-    this.prevDay6Close,
-    this.prevDay7Close,
-    this.prevDayOpen,
-    this.prevDayLow,
-    this.prevDay2Low,
-    this.prevDay3Low,
-    this.prevDay4Low,
-    this.prevDay5Low,
-    this.prevDayVol,
-    this.prevDay2Vol,
-    this.prevDay3Vol,
-    this.prevDay4Vol,
-    this.prevDay5Vol,
-    this.max250High,
-    this.min250Low,
-    this.weekMax52High,
-    this.weekMin52Low,
-    this.currDaySma5Volume,
-    this.sec,
+  Color get bg => dark ? const Color(0xFF14130F) : const Color(0xFFF6F4EE);
+  Color get surface => dark ? const Color(0xFF1D1C17) : Colors.white;
+  Color get surface2 =>
+      dark ? const Color(0xFF282721) : const Color(0xFFF0EDE4);
+  Color get border => dark ? const Color(0xFF36342C) : const Color(0xFFE2DED2);
+  Color get text => dark ? const Color(0xFFF1EFE8) : const Color(0xFF1C1B17);
+  Color get sub => dark ? const Color(0xFFA19E92) : const Color(0xFF6A675C);
+  Color get accent => dark ? const Color(0xFFE9A54E) : const Color(0xFFB04F0E);
+  Color get onAccent => dark ? const Color(0xFF1C1B17) : Colors.white;
+  Color get gain => dark ? const Color(0xFF3DBE81) : const Color(0xFF1C8B57);
+  Color get loss => dark ? const Color(0xFFEF6A6A) : const Color(0xFFCF3F3F);
+  Color get caution => dark ? const Color(0xFFE2B33C) : const Color(0xFF9A6B00);
+}
+
+void sxSnack(BuildContext context, String msg, {bool ok = true}) {
+  if (!context.mounted) return;
+  final c = Sx.of(context);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Row(children: [
+        Icon(ok ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+            color: ok ? c.gain : c.loss, size: 18),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Text(msg,
+                style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFFF1EFE8),
+                    fontWeight: FontWeight.w500))),
+      ]),
+      backgroundColor: const Color(0xFF2A2924),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+      duration: const Duration(seconds: 3),
+    ));
+}
+
+String _rs(double v) => '₹${NumberFormat('#,##,##0.00').format(v)}';
+
+String formatVolume(double v) {
+  if (v >= 1e9) return '${(v / 1e9).toStringAsFixed(1)}B';
+  if (v >= 1e7) return '${(v / 1e7).toStringAsFixed(1)}Cr';
+  if (v >= 1e5) return '${(v / 1e5).toStringAsFixed(1)}L';
+  if (v >= 1e3) return '${(v / 1e3).toStringAsFixed(1)}K';
+  return v.toStringAsFixed(0);
+}
+
+// ─────────────────────────────────────────────
+// SHARED UI ATOMS (public)
+// ─────────────────────────────────────────────
+
+class SxCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+  final Color? color;
+  final Color? borderColor;
+  final double radius;
+
+  const SxCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.onTap,
+    this.color,
+    this.borderColor,
+    this.radius = 16,
   });
 
-  factory GeneratedDataModel.fromJson(Map<String, dynamic> json) {
-    double? d(dynamic v) => v == null ? null : double.tryParse(v.toString());
-    return GeneratedDataModel(
-      id: json['id'] ?? 0,
-      stckname: json['stckname'] ?? '',
-      currMonthVol: d(json['curr_month_vol']),
-      currMonthHigh: d(json['curr_month_high']),
-      currMonthLow: d(json['curr_month_low']),
-      currMonthClose: d(json['curr_month_close']),
-      currMonthOpen: d(json['curr_month_open']),
-      prevMonthHigh: d(json['prev_month_high']),
-      prevMonthLow: d(json['prev_month_low']),
-      prevMonthClose: d(json['prev_month_close']),
-      prevMonthOpen: d(json['prev_month_open']),
-      currWeekVol: d(json['curr_week_vol']),
-      currWeekHigh: d(json['curr_week_high']),
-      currWeekLow: d(json['curr_week_low']),
-      currWeekClose: d(json['curr_week_close']),
-      currWeekOpen: d(json['curr_week_open']),
-      currWeekRsi14: d(json['curr_week_rsi14']),
-      currWeekEma20: d(json['curr_week_ema20']),
-      currWeekSma20: d(json['curr_week_sma20']),
-      currWeekEma50: d(json['curr_week_ema50']),
-      currWeekSma50: d(json['curr_week_sma50']),
-      prevWeekVol: d(json['prev_week_vol']),
-      prevWeekHigh: d(json['prev_week_high']),
-      prevWeekLow: d(json['prev_week_low']),
-      prevWeekClose: d(json['prev_week_close']),
-      prevWeekOpen: d(json['prev_week_open']),
-      open: d(json['open']) ?? 0,
-      close: d(json['close']) ?? 0,
-      high: d(json['high']) ?? 0,
-      low: d(json['low']) ?? 0,
-      vol: d(json['vol']) ?? 0,
-      pcnt: d(json['pcnt']) ?? 0,
-      ema10: d(json['ema10']),
-      ema20: d(json['ema20']),
-      ema50: d(json['ema50']),
-      ema100: d(json['ema100']),
-      ema150: d(json['ema150']),
-      ema200: d(json['ema200']),
-      sma10: d(json['sma10']),
-      sma20: d(json['sma20']),
-      sma50: d(json['sma50']),
-      sma100: d(json['sma100']),
-      sma150: d(json['sma150']),
-      sma200: d(json['sma200']),
-      rsi14: d(json['rsi14']),
-      prevDayHigh: d(json['prev_day_high']),
-      prevDay2High: d(json['prev_day2_high']),
-      prevDay3High: d(json['prev_day3_high']),
-      prevDay4High: d(json['prev_day4_high']),
-      prevDay5High: d(json['prev_day5_high']),
-      prevDayClose: d(json['prev_day_close']),
-      prevDay2Close: d(json['prev_day2_close']),
-      prevDay3Close: d(json['prev_day3_close']),
-      prevDay4Close: d(json['prev_day4_close']),
-      prevDay5Close: d(json['prev_day5_close']),
-      prevDay6Close: d(json['prev_day6_close']),
-      prevDay7Close: d(json['prev_day7_close']),
-      prevDayOpen: d(json['prev_day_open']),
-      prevDayLow: d(json['prev_day_low']),
-      prevDay2Low: d(json['prev_day2_low']),
-      prevDay3Low: d(json['prev_day3_low']),
-      prevDay4Low: d(json['prev_day4_low']),
-      prevDay5Low: d(json['prev_day5_low']),
-      prevDayVol: d(json['prev_day_vol']),
-      prevDay2Vol: d(json['prev_day2_vol']),
-      prevDay3Vol: d(json['prev_day3_vol']),
-      prevDay4Vol: d(json['prev_day4_vol']),
-      prevDay5Vol: d(json['prev_day5_vol']),
-      max250High: d(json['max_250_high']),
-      min250Low: d(json['min_250_low']),
-      weekMax52High: d(json['week_max_52_high']),
-      weekMin52Low: d(json['week_min_52_low']),
-      currDaySma5Volume: d(json['curr_day_sma5_volume']),
-      sec: json['sec'],
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    final r = BorderRadius.circular(radius);
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: color ?? c.surface,
+        borderRadius: r,
+        border: Border.all(color: borderColor ?? c.border),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: r,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
     );
   }
+}
 
-  List<double> get performanceSeries => [
-        prevDay7Close ?? close,
-        prevDay6Close ?? close,
-        prevDay5Close ?? close,
-        prevDay4Close ?? close,
-        prevDay3Close ?? close,
-        prevDay2Close ?? close,
-        prevDayClose ?? close,
-        close,
-      ];
+enum SxBtnKind { primary, secondary, danger }
+
+class SxButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final SxBtnKind kind;
+  final double height;
+  final bool busy;
+  final bool fill;
+
+  const SxButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onTap,
+    this.kind = SxBtnKind.primary,
+    this.height = 50,
+    this.busy = false,
+    this.fill = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    final enabled = onTap != null && !busy;
+    final r = BorderRadius.circular(13);
+    Color bg;
+    Color fg;
+    Border? border;
+    switch (kind) {
+      case SxBtnKind.primary:
+        bg = enabled ? c.accent : c.surface2;
+        fg = enabled ? c.onAccent : c.sub;
+        break;
+      case SxBtnKind.secondary:
+        bg = Colors.transparent;
+        fg = enabled ? c.text : c.sub;
+        border = Border.all(color: c.border);
+        break;
+      case SxBtnKind.danger:
+        bg = c.loss.withOpacity(0.10);
+        fg = c.loss;
+        break;
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: Ink(
+        decoration: BoxDecoration(color: bg, borderRadius: r, border: border),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: r,
+          child: SizedBox(
+            height: height,
+            child: Center(
+              widthFactor: fill ? null : 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: busy
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: fg))
+                    : Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 18, color: fg),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: fg,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SxField extends StatelessWidget {
+  final TextEditingController ctrl;
+  final String hint;
+  final int maxLines;
+  final TextInputType? keyboard;
+  final ValueChanged<String>? onChanged;
+  final String? errorText;
+
+  const SxField({
+    super.key,
+    required this.ctrl,
+    required this.hint,
+    this.maxLines = 1,
+    this.keyboard,
+    this.onChanged,
+    this.errorText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(
+        decoration: BoxDecoration(
+            color: c.surface2,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: errorText != null ? c.loss : c.border)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        child: TextField(
+          controller: ctrl,
+          maxLines: maxLines,
+          keyboardType: keyboard,
+          onChanged: onChanged,
+          style: TextStyle(fontSize: 14.5, color: c.text),
+          decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: TextStyle(fontSize: 14, color: c.sub),
+              border: InputBorder.none,
+              contentPadding:
+                  EdgeInsets.symmetric(vertical: maxLines > 1 ? 10 : 12)),
+        ),
+      ),
+      if (errorText != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, left: 4),
+          child:
+              Text(errorText!, style: TextStyle(fontSize: 11.5, color: c.loss)),
+        ),
+    ]);
+  }
+}
+
+class SxEmpty extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget? action;
+  const SxEmpty({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(color: c.surface2, shape: BoxShape.circle),
+          child: Icon(icon, size: 28, color: c.sub),
+        ),
+        const SizedBox(height: 16),
+        Text(title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w700, color: c.text)),
+        const SizedBox(height: 6),
+        Text(subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, height: 1.45, color: c.sub)),
+        if (action != null) ...[const SizedBox(height: 18), action!],
+      ]),
+    );
+  }
 }
 
 // ─────────────────────────────────────────────
-// FILTER MODEL  (with plain-English helper)
+// PLAIN-ENGLISH VOCABULARY
 // ─────────────────────────────────────────────
-String _opLabel(String op) {
-  const map = {'gt': '>', 'lt': '<', 'eq': '=', 'gte': '>=', 'lte': '<='};
-  return map[op] ?? op;
+
+const _maPeriods = [10, 20, 50, 100, 150, 200];
+
+final Map<String, List<String>> kColumnGroups = {
+  'Price today': ['close', 'open', 'high', 'low'],
+  'Averages & trend lines': [
+    for (final n in _maPeriods) 'sma$n',
+    for (final n in _maPeriods) 'ema$n',
+  ],
+  'Trading volume': [
+    'vol',
+    'curr_day_sma5_volume',
+    'prev_day_vol',
+    'curr_week_vol',
+    'curr_month_vol',
+  ],
+  'Momentum (RSI)': ['rsi14', 'curr_week_rsi14'],
+  'Past highs & lows': [
+    'week_max_52_high',
+    'week_min_52_low',
+    'max_250_high',
+    'min_250_low',
+  ],
+  'Previous days': [
+    'prev_day_close',
+    'prev_day2_close',
+    'prev_day3_close',
+    'prev_day_high',
+    'prev_day2_high',
+    'prev_day3_high',
+    'prev_day_low',
+    'prev_day2_low',
+    'prev_day3_low',
+    'prev_day2_vol',
+    'prev_day3_vol',
+  ],
+};
+
+/// Whitelist of columns that may ever reach SQL.
+final Set<String> kColumns = {
+  for (final l in kColumnGroups.values) ...l,
+};
+
+final Map<String, String> kLabels = {
+  'close': 'Current price',
+  'open': 'Opening price',
+  'high': "Today's high",
+  'low': "Today's low",
+  for (final n in _maPeriods) 'sma$n': '$n-day average (SMA)',
+  for (final n in _maPeriods) 'ema$n': '$n-day trend line (EMA)',
+  'vol': "Today's volume",
+  'curr_day_sma5_volume': 'Usual volume (5-day)',
+  'prev_day_vol': "Yesterday's volume",
+  'prev_day2_vol': 'Volume 2 days ago',
+  'prev_day3_vol': 'Volume 3 days ago',
+  'curr_week_vol': "This week's volume",
+  'curr_month_vol': "This month's volume",
+  'rsi14': 'RSI (momentum score)',
+  'curr_week_rsi14': 'Weekly RSI',
+  'week_max_52_high': '52-week high',
+  'week_min_52_low': '52-week low',
+  'max_250_high': '1-year high',
+  'min_250_low': '1-year low',
+  'prev_day_close': "Yesterday's close",
+  'prev_day2_close': 'Close 2 days ago',
+  'prev_day3_close': 'Close 3 days ago',
+  'prev_day_high': "Yesterday's high",
+  'prev_day2_high': 'High 2 days ago',
+  'prev_day3_high': 'High 3 days ago',
+  'prev_day_low': "Yesterday's low",
+  'prev_day2_low': 'Low 2 days ago',
+  'prev_day3_low': 'Low 3 days ago',
+};
+
+final Map<String, String> kHints = {
+  'close': 'The latest traded price',
+  'open': 'Price when the market opened today',
+  'high': 'Highest price so far today',
+  'low': 'Lowest price so far today',
+  for (final n in _maPeriods)
+    'sma$n': 'Plain average of the last $n closing prices',
+  for (final n in _maPeriods)
+    'ema$n': 'Like the average, but recent days count more — reacts faster',
+  'vol': 'Number of shares traded today',
+  'curr_day_sma5_volume': 'Average shares traded per day over 5 days',
+  'prev_day_vol': 'Shares traded yesterday',
+  'prev_day2_vol': 'Shares traded 2 days ago',
+  'prev_day3_vol': 'Shares traded 3 days ago',
+  'curr_week_vol': 'Shares traded this week',
+  'curr_month_vol': 'Shares traded this month',
+  'rsi14':
+      'Score 0–100. Above 50: buyers ahead. Above 70: ran up fast. Below 30: sold hard',
+  'curr_week_rsi14': 'Same score, measured on weekly candles',
+  'week_max_52_high': 'Highest price in the last 52 weeks',
+  'week_min_52_low': 'Lowest price in the last 52 weeks',
+  'max_250_high': 'Highest price in about a year',
+  'min_250_low': 'Lowest price in about a year',
+  'prev_day_close': "Yesterday's closing price",
+  'prev_day2_close': 'Closing price 2 days ago',
+  'prev_day3_close': 'Closing price 3 days ago',
+  'prev_day_high': "Yesterday's highest price",
+  'prev_day2_high': 'Highest price 2 days ago',
+  'prev_day3_high': 'Highest price 3 days ago',
+  'prev_day_low': "Yesterday's lowest price",
+  'prev_day2_low': 'Lowest price 2 days ago',
+  'prev_day3_low': 'Lowest price 3 days ago',
+};
+
+String labelOf(String key) => kLabels[key] ?? key;
+String hintOf(String key) => kHints[key] ?? '';
+bool _isNum(String s) => RegExp(r'^-?\d+(\.\d+)?$').hasMatch(s.trim());
+
+class OpDef {
+  final String key;
+  final String symbol;
+  final String phrase;
+  final String example;
+  const OpDef(this.key, this.symbol, this.phrase, this.example);
 }
+
+const List<OpDef> kOps = [
+  OpDef('gt', '>', 'is above', 'e.g. price is above its 50-day line'),
+  OpDef('lt', '<', 'is below', 'e.g. RSI is below 35'),
+  OpDef('gte', '>=', 'is at least', 'above, or exactly equal'),
+  OpDef('lte', '<=', 'is at most', 'below, or exactly equal'),
+  OpDef('eq', '=', 'equals', 'exactly the same value'),
+];
+
+OpDef? opFor(String key) {
+  for (final o in kOps) {
+    if (o.key == key) return o;
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────
+// RULE MODEL
+// ─────────────────────────────────────────────
 
 class ColumnComparisonFilter {
   String indicatorL;
@@ -355,16 +527,32 @@ class ColumnComparisonFilter {
     this.indicatorR = '',
   });
 
+  bool get isEmpty =>
+      indicatorL.isEmpty && operator.isEmpty && indicatorR.isEmpty;
+
   bool get isComplete =>
       indicatorL.isNotEmpty && operator.isNotEmpty && indicatorR.isNotEmpty;
 
-  /// Technical summary, e.g. "EMA 20 > EMA 50"
-  String get summary {
-    if (!isComplete) return 'Incomplete filter';
-    return '${_indicatorLabel(indicatorL)} ${_opLabel(operator)} ${_indicatorLabel(indicatorR)}';
+  /// Safe to put into SQL: known column, known operator, known column or number.
+  bool get isValid =>
+      isComplete &&
+      kColumns.contains(indicatorL) &&
+      opFor(operator) != null &&
+      (kColumns.contains(indicatorR) || _isNum(indicatorR));
+
+  /// "Current price is above 50-day trend line (EMA)"
+  String get sentence {
+    if (!isComplete) return 'Incomplete rule';
+    return '${labelOf(indicatorL)} ${opFor(operator)?.phrase ?? operator} ${labelOf(indicatorR)}';
   }
 
-  /// Layman explanation, e.g. "Fast trend line above slow one — upward momentum"
+  /// Compact technical form: "close > ema50"
+  String get summary {
+    if (!isComplete) return 'Incomplete rule';
+    return '${labelOf(indicatorL)} ${opFor(operator)?.symbol ?? operator} ${labelOf(indicatorR)}';
+  }
+
+  /// Why this rule matters, in everyday words ('' when we have nothing to add).
   String get plainEnglish => explainFilter(this);
 
   Map<String, dynamic> toJson() => {
@@ -375,36 +563,61 @@ class ColumnComparisonFilter {
 
   factory ColumnComparisonFilter.fromJson(Map<String, dynamic> j) =>
       ColumnComparisonFilter(
-        indicatorL: j['indicatorL'] ?? '',
-        operator: j['operator'] ?? '',
-        indicatorR: j['indicatorR'] ?? '',
+        indicatorL: (j['indicatorL'] ?? '').toString(),
+        operator: (j['operator'] ?? '').toString(),
+        indicatorR: (j['indicatorR'] ?? '').toString(),
       );
+
+  bool sameAs(ColumnComparisonFilter o) =>
+      indicatorL == o.indicatorL &&
+      operator == o.operator &&
+      indicatorR == o.indicatorR;
 }
 
-/// Translates a filter into everyday words.
 String explainFilter(ColumnComparisonFilter f) {
-  if (!f.isComplete) return 'Pick a value, a comparison, and another value.';
+  if (!f.isComplete) return '';
   const known = <String, String>{
-    'ema20|gt|ema50': 'Fast trend line is above the slow one — upward momentum',
-    'ema10|gt|ema20': 'Short trend just crossed above the medium trend',
-    'close|gt|ema20': 'Price is sitting above its 20-day trend line',
-    'close|gt|ema50': 'Price is sitting above its 50-day trend line',
-    'close|gt|sma200': 'Long-term trend is still pointing up (200-day)',
-    'close|lt|sma50': 'Price has slipped below its 50-day average',
+    'ema20|gt|ema50':
+        'Short-term trend is stronger than the medium-term one — upward momentum.',
+    'ema10|gt|ema20': 'The fastest trend line has moved above the medium one.',
+    'close|gt|ema20': 'Price is holding above its recent trend.',
+    'close|gt|ema50': 'Price is holding above its medium-term trend.',
+    'close|gt|sma200': 'The long-term trend is still pointing up.',
+    'close|lt|sma50': 'Price has slipped under its 50-day average.',
     'vol|gt|curr_day_sma5_volume':
-        "Today's trading is busier than the usual 5-day average",
-    'close|gt|prev_day_close': 'Price finished higher than yesterday',
-    'close|lt|prev_day_close': 'Price finished lower than yesterday',
-    'rsi14|lt|35': 'RSI below 35 — possibly oversold / deeply pulled back',
-    'rsi14|gt|55': 'Buyers are in control (RSI above 55)',
-    'rsi14|gt|50': 'Momentum is on the buyers’ side (RSI above 50)',
-    'high|gte|max_250_high': 'Trading at its highest price in about a year',
-    'low|lte|min_250_low': 'Trading near its lowest price in about a year',
+        'More shares are trading today than on a usual day.',
+    'close|gt|prev_day_close': 'Closed higher than yesterday.',
+    'close|lt|prev_day_close': 'Closed lower than yesterday.',
+    'rsi14|lt|35': 'Sold off hard recently — could be due for a bounce.',
+    'rsi14|gt|55': 'Buyers are in control.',
+    'rsi14|gt|50': 'Momentum is on the buyers’ side.',
+    'high|gte|max_250_high': 'Trading at its highest price in about a year.',
+    'low|lte|min_250_low': 'Trading near its lowest price in about a year.',
   };
-  final key = '${f.indicatorL}|${f.operator}|${f.indicatorR}';
-  return known[key] ??
-      '${_indicatorLabel(f.indicatorL)} ${_opLabel(f.operator)} ${_indicatorLabel(f.indicatorR)}';
+  return known['${f.indicatorL}|${f.operator}|${f.indicatorR}'] ?? '';
 }
+
+class _QuickRule {
+  final String title;
+  final ColumnComparisonFilter filter;
+  _QuickRule(this.title, String l, String op, String r)
+      : filter =
+            ColumnComparisonFilter(indicatorL: l, operator: op, indicatorR: r);
+}
+
+final List<_QuickRule> _quickRules = [
+  _QuickRule('Up from yesterday', 'close', 'gt', 'prev_day_close'),
+  _QuickRule('Above 50-day trend', 'close', 'gt', 'ema50'),
+  _QuickRule('Long-term uptrend', 'close', 'gt', 'sma200'),
+  _QuickRule('Busier than usual', 'vol', 'gt', 'curr_day_sma5_volume'),
+  _QuickRule('Buyers in control', 'rsi14', 'gt', '55'),
+  _QuickRule('Pulled back hard', 'rsi14', 'lt', '35'),
+  _QuickRule('At 1-year high', 'high', 'gte', 'max_250_high'),
+];
+
+// ─────────────────────────────────────────────
+// SAVED SCANNER + PATTERN MODELS
+// ─────────────────────────────────────────────
 
 class SavedScanner {
   final String id;
@@ -429,17 +642,16 @@ class SavedScanner {
       String id, Map<String, dynamic> map) {
     return SavedScanner(
       id: id,
-      name: map['name'] ?? '',
-      description: map['description'],
-      patternKey: map['patternKey'],
+      name: (map['name'] ?? '').toString(),
+      description: map['description']?.toString(),
+      patternKey: map['patternKey']?.toString(),
       filters: ((map['filters'] as List?) ?? [])
           .map((f) => ColumnComparisonFilter.fromJson(
               f is Map ? Map<String, dynamic>.from(f) : {}))
           .toList(),
-      searchTerm: map['searchTerm'] ?? '',
-      createdAt: map['createdAt'] != null
-          ? DateTime.parse(map['createdAt'])
-          : DateTime.now(),
+      searchTerm: (map['searchTerm'] ?? '').toString(),
+      createdAt: DateTime.tryParse((map['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
     );
   }
 
@@ -473,18 +685,19 @@ class TechnicalPatternModel {
   });
 
   factory TechnicalPatternModel.fromJson(Map<String, dynamic> j) {
-    final rawFilters = (j['filters'] as List? ?? []);
+    final raw = (j['filters'] as List? ?? []);
     return TechnicalPatternModel(
-      key: j['key'] ?? '',
-      label: j['label'] ?? '',
-      iconName: j['icon_name'] ?? 'auto_graph',
-      description: j['description'] ?? '',
-      filters: rawFilters
-          .map(
-              (f) => ColumnComparisonFilter.fromJson(f as Map<String, dynamic>))
+      key: (j['key'] ?? '').toString(),
+      label: (j['label'] ?? '').toString(),
+      iconName: (j['icon_name'] ?? 'auto_graph').toString(),
+      description: (j['description'] ?? '').toString(),
+      filters: raw
+          .whereType<Map>()
+          .map((f) =>
+              ColumnComparisonFilter.fromJson(Map<String, dynamic>.from(f)))
           .toList(),
-      category: j['category'] ?? 'General',
-      sortOrder: j['sort_order'] ?? 0,
+      category: (j['category'] ?? 'General').toString(),
+      sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -505,15 +718,89 @@ class TechnicalPatternModel {
 }
 
 // ─────────────────────────────────────────────
+// STOCK MODEL (only what the UI uses)
+// ─────────────────────────────────────────────
+
+double? _d(dynamic v) => v == null ? null : double.tryParse(v.toString());
+
+class GeneratedDataModel {
+  final int id;
+  final String stckname; // exact value the detail page expects
+  final String? sec;
+  final double open, close, high, low, vol, pcnt;
+  final double? rsi14, ema20, ema50, sma20, sma50, sma200, avgVol5;
+  final List<double> performanceSeries;
+
+  GeneratedDataModel({
+    required this.id,
+    required this.stckname,
+    required this.sec,
+    required this.open,
+    required this.close,
+    required this.high,
+    required this.low,
+    required this.vol,
+    required this.pcnt,
+    required this.rsi14,
+    required this.ema20,
+    required this.ema50,
+    required this.sma20,
+    required this.sma50,
+    required this.sma200,
+    required this.avgVol5,
+    required this.performanceSeries,
+  });
+
+  factory GeneratedDataModel.fromJson(Map<String, dynamic> j) {
+    final close = _d(j['close']) ?? 0;
+    double p(String k) => _d(j[k]) ?? close;
+    return GeneratedDataModel(
+      id: (j['id'] as num?)?.toInt() ?? 0,
+      stckname: (j['stckname'] ?? '').toString(),
+      sec: j['sec']?.toString(),
+      open: _d(j['open']) ?? 0,
+      close: close,
+      high: _d(j['high']) ?? 0,
+      low: _d(j['low']) ?? 0,
+      vol: _d(j['vol']) ?? 0,
+      pcnt: _d(j['pcnt']) ?? 0,
+      rsi14: _d(j['rsi14']),
+      ema20: _d(j['ema20']),
+      ema50: _d(j['ema50']),
+      sma20: _d(j['sma20']),
+      sma50: _d(j['sma50']),
+      sma200: _d(j['sma200']),
+      avgVol5: _d(j['curr_day_sma5_volume']),
+      performanceSeries: [
+        p('prev_day7_close'),
+        p('prev_day6_close'),
+        p('prev_day5_close'),
+        p('prev_day4_close'),
+        p('prev_day3_close'),
+        p('prev_day2_close'),
+        p('prev_day_close'),
+        close,
+      ],
+    );
+  }
+
+  /// "NSE:RELIANCE-EQ" → "RELIANCE"
+  String get symbol => stckname.split(':').last.split('-').first;
+
+  bool get busyToday => avgVol5 != null && avgVol5! > 0 && vol > avgVol5! * 1.5;
+}
+
+// ─────────────────────────────────────────────
 // SERVICES
 // ─────────────────────────────────────────────
 
 class StockScreenerService {
   final _sb = Supabase.instance.client;
 
-  static String _sqlOp(String op) {
-    const map = {'gt': '>', 'lt': '<', 'eq': '=', 'gte': '>=', 'lte': '<='};
-    return map[op] ?? '=';
+  /// Letters, digits, space, & . - only; max 40 chars.
+  static String _safeSearch(String s) {
+    final cleaned = s.replaceAll(RegExp(r'[^A-Za-z0-9 &.\-]'), '').trim();
+    return cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned;
   }
 
   String _buildQuery({
@@ -523,20 +810,21 @@ class StockScreenerService {
     int pageSize = 10,
     bool countOnly = false,
   }) {
-    final select = countOnly ? 'SELECT COUNT(*)' : 'SELECT *';
-    String q = '$select FROM generated_values';
     final conds = <String>[];
-    if (searchTerm.isNotEmpty) {
-      // NOTE: still interpolated — SQL injection risk flagged separately.
-      conds.add("stckname ILIKE '%$searchTerm%'");
-    }
-    final valid = filters.where((f) => f.isComplete).toList();
-    if (valid.isNotEmpty) {
-      final parts = valid
-          .map((f) => '${f.indicatorL} ${_sqlOp(f.operator)} ${f.indicatorR}')
-          .toList();
-      conds.add('(${parts.join(' AND ')})');
-    }
+    final term = _safeSearch(searchTerm);
+    if (term.isNotEmpty) conds.add("stckname ILIKE '%$term%'");
+
+    // Only whitelisted columns / operators / numbers ever reach SQL.
+    final parts = filters
+        .where((f) => f.isValid)
+        .map((f) =>
+            '${f.indicatorL} ${opFor(f.operator)!.symbol} ${f.indicatorR.trim()}')
+        .toList();
+    if (parts.isNotEmpty) conds.add('(${parts.join(' AND ')})');
+
+    var q = countOnly
+        ? 'SELECT COUNT(*) FROM generated_values'
+        : 'SELECT * FROM generated_values';
     if (conds.isNotEmpty) q += ' WHERE ${conds.join(' AND ')}';
     if (!countOnly) {
       q +=
@@ -557,9 +845,9 @@ class StockScreenerService {
         page: page,
         pageSize: pageSize);
     final res = await _sb.rpc('execute_query', params: {'query_text': q});
-    final list = res as List? ?? [];
-    return list
-        .map((e) => GeneratedDataModel.fromJson(e as Map<String, dynamic>))
+    return (res as List? ?? [])
+        .map((e) =>
+            GeneratedDataModel.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
   }
 
@@ -579,92 +867,11 @@ class StockScreenerService {
         .select()
         .order('sort_order', ascending: true);
     return (res as List)
-        .map((e) => TechnicalPatternModel.fromJson(e as Map<String, dynamic>))
+        .map((e) =>
+            TechnicalPatternModel.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
   }
 }
-
-class ScannerFirebaseService {
-  final _fb = FirebaseDatabase.instance;
-  final _subs = SubscriptionService();
-  String? get _userId => FirebaseAuth.instance.currentUser?.uid;
-
-  DatabaseReference get _ref =>
-      _fb.ref().child('saved_scanners').child(_userId!);
-
-  Future<SaveError?> saveScanner(SavedScanner scanner) async {
-    if (_userId == null) return SaveError.other('Not logged in');
-    try {
-      final snapshot = await _ref.get();
-      final count = snapshot.exists ? (snapshot.value as Map?)?.length ?? 0 : 0;
-      final info = await _subs.fetchSubscriptionInfo();
-
-      if (count >= info.limit) {
-        return info.isPremium
-            ? SaveError.other(
-                'You have reached the maximum of ${info.limit} saved scanners.')
-            : SaveError.limitReached(isPremium: false);
-      }
-      final newRef = _ref.push();
-      await newRef.set(scanner.toRealtimeDatabase());
-      return null;
-    } catch (e) {
-      return SaveError.other('Failed to save scanner: $e');
-    }
-  }
-
-  Future<List<SavedScanner>> fetchScanners() async {
-    if (_userId == null) return [];
-    try {
-      final snapshot = await _ref.orderByKey().get();
-      if (!snapshot.exists) return [];
-      final List<SavedScanner> scanners = [];
-      final data = snapshot.value as Map<dynamic, dynamic>?;
-      if (data != null) {
-        data.forEach((key, value) {
-          final map = Map<String, dynamic>.from(value as Map);
-          scanners.add(SavedScanner.fromRealtimeDatabase(key, map));
-        });
-      }
-      scanners.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return scanners;
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  Future<String?> updateScanner(
-      String id, String name, String? description) async {
-    if (_userId == null) return 'Not logged in';
-    try {
-      await _ref.child(id).update({'name': name, 'description': description});
-      return null;
-    } catch (e) {
-      return 'Failed to update scanner: $e';
-    }
-  }
-
-  Future<String?> updateScannerFull(SavedScanner scanner) async {
-    if (_userId == null) return 'Not logged in';
-    try {
-      await _ref.child(scanner.id).set(scanner.toRealtimeDatabase());
-      return null;
-    } catch (e) {
-      return 'Failed to update scanner: $e';
-    }
-  }
-
-  Future<void> deleteScanner(String id) async {
-    if (_userId == null) return;
-    try {
-      await _ref.child(id).remove();
-    } catch (_) {}
-  }
-}
-
-// ─────────────────────────────────────────────
-// SAVE ERROR
-// ─────────────────────────────────────────────
 
 class SaveError {
   final bool isLimitReached;
@@ -684,989 +891,608 @@ class SaveError {
       SaveError._(isLimitReached: false, isPremium: false, message: msg);
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  THEME — fresh, modern palette
-//  Electric blue → sky gradient, clean green/red for gains/losses.
-// ═══════════════════════════════════════════════════════════════
+class ScannerFirebaseService {
+  final _fb = FirebaseDatabase.instance;
+  final _subs = SubscriptionService();
+  String? get _userId => FirebaseAuth.instance.currentUser?.uid;
 
-class _T {
-  // Brand
-  static const accent = Color(0xFF2563EB); // electric blue
-  static const accent2 = Color(0xFF38BDF8); // sky
-  static const gold = Color(0xFFFFB020);
-  static const green = Color(0xFF16A34A); // clean gain green
-  static const red = Color(0xFFDC2626); // clean loss red
+  DatabaseReference get _ref =>
+      _fb.ref().child('saved_scanners').child(_userId!);
 
-  static LinearGradient get brandGradient =>
-      const LinearGradient(colors: [accent, accent2]);
+  Future<SaveError?> saveScanner(SavedScanner scanner) async {
+    if (_userId == null) return SaveError.other('Please log in to save');
+    try {
+      final snapshot = await _ref.get();
+      final count = snapshot.exists ? (snapshot.value as Map?)?.length ?? 0 : 0;
+      final info = await _subs.fetchSubscriptionInfo();
+      if (count >= info.limit) {
+        return info.isPremium
+            ? SaveError.other(
+                'You’ve reached your limit of ${info.limit} saved scanners.')
+            : SaveError.limitReached(isPremium: false);
+      }
+      await _ref.push().set(scanner.toRealtimeDatabase());
+      return null;
+    } catch (e) {
+      return SaveError.other('Couldn’t save: $e');
+    }
+  }
 
-  // Surfaces
-  static Color bg(bool d) =>
-      d ? const Color(0xFF0B0C12) : const Color(0xFFF3F4FB);
-  static Color surface(bool d) => d ? const Color(0xFF151724) : Colors.white;
-  static Color surface2(bool d) =>
-      d ? const Color(0xFF1D1F31) : const Color(0xFFF0F1F9);
-  static Color border(bool d) =>
-      d ? const Color(0xFF282B45) : const Color(0xFFE6E8F4);
-  static Color text(bool d) =>
-      d ? const Color(0xFFF2F3FF) : const Color(0xFF11132A);
-  static Color sub(bool d) =>
-      d ? const Color(0xFF7E86A8) : const Color(0xFF707899);
+  Future<List<SavedScanner>> fetchScanners() async {
+    if (_userId == null) return [];
+    final snapshot = await _ref.orderByKey().get();
+    if (!snapshot.exists) return [];
+    final out = <SavedScanner>[];
+    final data = snapshot.value as Map<dynamic, dynamic>?;
+    data?.forEach((key, value) {
+      out.add(SavedScanner.fromRealtimeDatabase(
+          key.toString(), Map<String, dynamic>.from(value as Map)));
+    });
+    out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return out;
+  }
 
-  // Dark chip background used by snackbars / skeletons
-  static const darkChip = Color(0xFF1B2138);
-}
+  Future<String?> updateScanner(
+      String id, String name, String? description) async {
+    if (_userId == null) return 'Please log in';
+    try {
+      await _ref.child(id).update({'name': name, 'description': description});
+      return null;
+    } catch (e) {
+      return 'Couldn’t update: $e';
+    }
+  }
 
-String formatVolume(double v) {
-  if (v >= 1e9) return '${(v / 1e9).toStringAsFixed(1)}B';
-  if (v >= 1e7) return '${(v / 1e7).toStringAsFixed(1)}Cr';
-  if (v >= 1e5) return '${(v / 1e5).toStringAsFixed(1)}L';
-  if (v >= 1e3) return '${(v / 1e3).toStringAsFixed(1)}K';
-  return v.toStringAsFixed(0);
+  Future<String?> updateScannerFull(SavedScanner scanner) async {
+    if (_userId == null) return 'Please log in';
+    try {
+      await _ref.child(scanner.id).set(scanner.toRealtimeDatabase());
+      return null;
+    } catch (e) {
+      return 'Couldn’t update: $e';
+    }
+  }
+
+  Future<void> deleteScanner(String id) async {
+    if (_userId == null) return;
+    try {
+      await _ref.child(id).remove();
+    } catch (_) {}
+  }
 }
 
 // ─────────────────────────────────────────────
-// INDICATOR LABELS, GROUPS & LAYMAN HINTS
+// NAME / NOTE DIALOG (used for save + rename)
 // ─────────────────────────────────────────────
 
-const _indicatorGroups = {
-  'Price': ['open', 'close', 'high', 'low'],
-  'Moving Averages': [
-    'ema10',
-    'ema20',
-    'ema50',
-    'ema100',
-    'ema150',
-    'ema200',
-    'sma10',
-    'sma20',
-    'sma50',
-    'sma100',
-    'sma150',
-    'sma200',
-  ],
-  'Volume': ['vol', 'curr_month_vol', 'curr_week_vol', 'curr_day_sma5_volume'],
-  'RSI': ['rsi14', 'curr_week_rsi14'],
-  'Historical': [
-    'max_250_high',
-    'min_250_low',
-    'week_max_52_high',
-    'week_min_52_low'
-  ],
-  'Prev Days': [
-    'prev_day_close',
-    'prev_day2_close',
-    'prev_day3_close',
-    'prev_day_high',
-    'prev_day2_high',
-    'prev_day3_high',
-    'prev_day_low',
-    'prev_day2_low',
-    'prev_day3_low',
-    'prev_day_vol',
-    'prev_day2_vol',
-    'prev_day3_vol',
-  ],
-};
+class ScannerNameDialog extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final String confirmLabel;
+  final String initialName;
+  final String initialNote;
 
-const _indicatorLabels = <String, String>{
-  'open': 'Open',
-  'close': 'Close',
-  'high': 'High',
-  'low': 'Low',
-  'ema10': 'EMA 10',
-  'ema20': 'EMA 20',
-  'ema50': 'EMA 50',
-  'ema100': 'EMA 100',
-  'ema150': 'EMA 150',
-  'ema200': 'EMA 200',
-  'sma10': 'SMA 10',
-  'sma20': 'SMA 20',
-  'sma50': 'SMA 50',
-  'sma100': 'SMA 100',
-  'sma150': 'SMA 150',
-  'sma200': 'SMA 200',
-  'vol': 'Volume (Today)',
-  'curr_month_vol': 'Month Volume',
-  'curr_week_vol': 'Week Volume',
-  'curr_day_sma5_volume': 'Avg Volume (5D)',
-  'rsi14': 'RSI 14',
-  'curr_week_rsi14': 'Weekly RSI 14',
-  'max_250_high': '250D High',
-  'min_250_low': '250D Low',
-  'week_max_52_high': '52W High',
-  'week_min_52_low': '52W Low',
-  'prev_day_close': 'Prev Day Close',
-  'prev_day2_close': '2 Days Ago Close',
-  'prev_day3_close': '3 Days Ago Close',
-  'prev_day_high': 'Prev Day High',
-  'prev_day2_high': '2 Days Ago High',
-  'prev_day3_high': '3 Days Ago High',
-  'prev_day_low': 'Prev Day Low',
-  'prev_day2_low': '2 Days Ago Low',
-  'prev_day3_low': '3 Days Ago Low',
-  'prev_day_vol': 'Prev Day Volume',
-  'prev_day2_vol': '2 Days Ago Volume',
-  'prev_day3_vol': '3 Days Ago Volume',
-};
+  const ScannerNameDialog({
+    super.key,
+    required this.title,
+    this.subtitle = '',
+    this.confirmLabel = 'Save',
+    this.initialName = '',
+    this.initialNote = '',
+  });
 
-/// One-line plain-English explanation shown under each indicator.
-const _indicatorHints = <String, String>{
-  'open': 'Price when the market opened today',
-  'close': 'Latest traded price',
-  'high': 'Highest price today',
-  'low': 'Lowest price today',
-  'ema10': '10-day trend line (reacts fast)',
-  'ema20': '20-day trend line (short-term trend)',
-  'ema50': '50-day trend line (medium-term trend)',
-  'ema100': '100-day trend line',
-  'ema150': '150-day trend line',
-  'ema200': '200-day trend line (long-term trend)',
-  'sma10': 'Simple 10-day average price',
-  'sma20': 'Simple 20-day average price',
-  'sma50': 'Simple 50-day average price',
-  'sma100': 'Simple 100-day average price',
-  'sma150': 'Simple 150-day average price',
-  'sma200': 'Simple 200-day average price',
-  'vol': 'Shares traded today',
-  'curr_month_vol': 'Shares traded this month',
-  'curr_week_vol': 'Shares traded this week',
-  'curr_day_sma5_volume': 'Usual daily volume (5-day average)',
-  'rsi14': 'Momentum score 0–100 (above 50 = buyers winning)',
-  'curr_week_rsi14': 'Weekly momentum score',
-  'max_250_high': 'Highest price in ~1 year',
-  'min_250_low': 'Lowest price in ~1 year',
-  'week_max_52_high': '52-week highest price',
-  'week_min_52_low': '52-week lowest price',
-  'prev_day_close': "Yesterday's closing price",
-  'prev_day2_close': 'Closing price 2 days ago',
-  'prev_day3_close': 'Closing price 3 days ago',
-  'prev_day_high': "Yesterday's highest price",
-  'prev_day2_high': 'Highest price 2 days ago',
-  'prev_day3_high': 'Highest price 3 days ago',
-  'prev_day_low': "Yesterday's lowest price",
-  'prev_day2_low': 'Lowest price 2 days ago',
-  'prev_day3_low': 'Lowest price 3 days ago',
-  'prev_day_vol': "Yesterday's traded shares",
-  'prev_day2_vol': 'Traded shares 2 days ago',
-  'prev_day3_vol': 'Traded shares 3 days ago',
-};
+  @override
+  State<ScannerNameDialog> createState() => _ScannerNameDialogState();
+}
 
-String _indicatorLabel(String key) => _indicatorLabels[key] ?? key;
-String _indicatorHint(String key) =>
-    _indicatorHints[key] ?? 'Numeric value from the database';
+class _ScannerNameDialogState extends State<ScannerNameDialog> {
+  late final TextEditingController _name =
+      TextEditingController(text: widget.initialName);
+  late final TextEditingController _note =
+      TextEditingController(text: widget.initialNote);
+  bool _err = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_name.text.trim().isEmpty) {
+      setState(() => _err = true);
+      return;
+    }
+    Navigator.pop(
+        context, {'name': _name.text.trim(), 'desc': _note.text.trim()});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    return Dialog(
+      backgroundColor: c.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.title,
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: c.text)),
+              if (widget.subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(widget.subtitle,
+                    style: TextStyle(fontSize: 12.5, color: c.sub)),
+              ],
+              const SizedBox(height: 16),
+              SxField(
+                ctrl: _name,
+                hint: 'Name, e.g. “Strong stocks I watch”',
+                errorText: _err ? 'Give it a name first' : null,
+                onChanged: (_) {
+                  if (_err) setState(() => _err = false);
+                },
+              ),
+              const SizedBox(height: 10),
+              SxField(
+                  ctrl: _note,
+                  hint: 'Note to yourself (optional)',
+                  maxLines: 2),
+              const SizedBox(height: 18),
+              Row(children: [
+                Expanded(
+                    child: SxButton(
+                        label: 'Cancel',
+                        kind: SxBtnKind.secondary,
+                        height: 46,
+                        onTap: () => Navigator.pop(context))),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: SxButton(
+                        label: widget.confirmLabel,
+                        height: 46,
+                        onTap: _submit)),
+              ]),
+            ]),
+      ),
+    );
+  }
+}
 
 // ─────────────────────────────────────────────
 // SPARKLINE
 // ─────────────────────────────────────────────
 
-class _SparklinePainter extends CustomPainter {
+class _SparkPainter extends CustomPainter {
   final List<double> data;
   final Color color;
-  _SparklinePainter({required this.data, required this.color});
+  _SparkPainter(this.data, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
     if (data.length < 2) return;
-    final min = data.reduce((a, b) => a < b ? a : b);
-    final max = data.reduce((a, b) => a > b ? a : b);
-    final range = (max - min).abs();
-    if (range == 0) return;
+    final lo = data.reduce((a, b) => a < b ? a : b);
+    final hi = data.reduce((a, b) => a > b ? a : b);
+    final range = hi - lo;
     final path = Path();
-    for (int i = 0; i < data.length; i++) {
-      final x = (i / (data.length - 1)) * size.width;
-      final y = size.height - ((data[i] - min) / range) * (size.height * 0.85);
+    for (var i = 0; i < data.length; i++) {
+      final x = i / (data.length - 1) * size.width;
+      final y = range == 0
+          ? size.height / 2
+          : size.height -
+              ((data[i] - lo) / range) * (size.height * 0.86) -
+              size.height * 0.07;
       i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
     }
     canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..strokeWidth = 1.8
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    final fill = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withOpacity(0.22), color.withOpacity(0.0)],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
-        ..style = PaintingStyle.fill,
-    );
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 2
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
   }
 
   @override
-  bool shouldRepaint(covariant _SparklinePainter o) =>
+  bool shouldRepaint(covariant _SparkPainter o) =>
       o.data != data || o.color != color;
 }
 
 // ─────────────────────────────────────────────
-// INDICATOR PICKER SHEET (with layman hints)
+// PICKER SHEETS
 // ─────────────────────────────────────────────
 
-class _IndicatorSheet extends StatefulWidget {
+Widget _sheetHandle(Sx c) => Center(
+    child: Container(
+        width: 40,
+        height: 4,
+        decoration: BoxDecoration(
+            color: c.border, borderRadius: BorderRadius.circular(2))));
+
+class _ValueSheet extends StatefulWidget {
+  final String title;
+  final String subtitle;
   final String? current;
-  final bool dark;
+  final bool allowNumber;
   final ValueChanged<String> onSelect;
-  const _IndicatorSheet(
-      {required this.current, required this.dark, required this.onSelect});
+
+  const _ValueSheet({
+    required this.title,
+    required this.subtitle,
+    required this.current,
+    required this.allowNumber,
+    required this.onSelect,
+  });
 
   @override
-  State<_IndicatorSheet> createState() => _IndicatorSheetState();
+  State<_ValueSheet> createState() => _ValueSheetState();
 }
 
-class _IndicatorSheetState extends State<_IndicatorSheet> {
+class _ValueSheetState extends State<_ValueSheet> {
   String _q = '';
-  final _ctrl = TextEditingController();
+  String? _numErr;
+  final _search = TextEditingController();
+  final _num = TextEditingController();
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _search.dispose();
+    _num.dispose();
     super.dispose();
   }
 
+  void _pick(String v) {
+    Navigator.pop(context);
+    widget.onSelect(v);
+  }
+
+  void _useNumber() {
+    final t = _num.text.trim();
+    if (!_isNum(t)) {
+      setState(() => _numErr = 'Enter a number, e.g. 35');
+      return;
+    }
+    _pick(t);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filtered = <String, List<String>>{};
-    for (final e in _indicatorGroups.entries) {
-      final items = e.value.where((i) {
-        if (_q.isEmpty) return true;
-        final q = _q.toLowerCase();
-        return _indicatorLabel(i).toLowerCase().contains(q) ||
-            i.toLowerCase().contains(q) ||
-            _indicatorHint(i).toLowerCase().contains(q);
+    final c = Sx.of(context);
+    final q = _q.toLowerCase();
+    final groups = <String, List<String>>{};
+    for (final e in kColumnGroups.entries) {
+      final items = e.value.where((k) {
+        if (q.isEmpty) return true;
+        return labelOf(k).toLowerCase().contains(q) ||
+            hintOf(k).toLowerCase().contains(q) ||
+            k.toLowerCase().contains(q);
       }).toList();
-      if (items.isNotEmpty) filtered[e.key] = items;
+      if (items.isNotEmpty) groups[e.key] = items;
     }
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      maxChildSize: 0.95,
-      minChildSize: 0.45,
-      expand: false,
-      builder: (_, ctrl) => Container(
-        decoration: BoxDecoration(
-          color: _T.surface(widget.dark),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Column(children: [
-              Center(
-                  child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                          color: _T.border(widget.dark),
-                          borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 14),
-              Text('Pick a value to compare',
-                  style: TextStyle(
-                      color: _T.text(widget.dark),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17)),
-              const SizedBox(height: 4),
-              Text('These are the numbers available for every stock',
-                  style: TextStyle(fontSize: 12, color: _T.sub(widget.dark))),
-              const SizedBox(height: 12),
-              Container(
-                height: 44,
-                decoration: BoxDecoration(
-                    color: _T.surface2(widget.dark),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _T.border(widget.dark))),
-                child: Row(children: [
-                  const SizedBox(width: 12),
-                  Icon(Icons.search_rounded,
-                      size: 18, color: _T.sub(widget.dark)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: TextField(
-                    controller: _ctrl,
-                    onChanged: (v) => setState(() => _q = v),
-                    style: TextStyle(fontSize: 14, color: _T.text(widget.dark)),
-                    decoration: InputDecoration(
-                        hintText: 'Search… e.g. "trend" or "volume"',
-                        hintStyle:
-                            TextStyle(fontSize: 13, color: _T.sub(widget.dark)),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.zero),
-                  )),
-                  if (_q.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _ctrl.clear();
-                        setState(() => _q = '');
-                      },
-                      child: Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: Icon(Icons.close_rounded,
-                              size: 16, color: _T.sub(widget.dark))),
-                    ),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.search_off_rounded,
-                        size: 36, color: _T.sub(widget.dark)),
-                    const SizedBox(height: 8),
-                    Text('Nothing matches that search',
-                        style: TextStyle(
-                            color: _T.sub(widget.dark), fontSize: 13)),
-                  ]))
-                : ListView(
-                    controller: ctrl,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    children: [
-                        for (final entry in filtered.entries) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                            child: Text(entry.key.toUpperCase(),
-                                style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.2,
-                                    color: _T.accent.withOpacity(0.75))),
-                          ),
-                          ...entry.value.map((item) {
-                            final sel = widget.current == item;
-                            return GestureDetector(
-                              onTap: () => widget.onSelect(item),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 150),
-                                margin: const EdgeInsets.only(bottom: 6),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 13, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: sel
-                                      ? _T.accent.withOpacity(0.08)
-                                      : _T.surface2(widget.dark),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                      color: sel
-                                          ? _T.accent
-                                          : _T.border(widget.dark)),
-                                ),
-                                child: Row(children: [
-                                  Expanded(
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                        Text(_indicatorLabel(item),
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w700,
-                                                color: sel
-                                                    ? _T.accent
-                                                    : _T.text(widget.dark))),
-                                        const SizedBox(height: 2),
-                                        Text(_indicatorHint(item),
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                color: _T.sub(widget.dark))),
-                                      ])),
-                                  if (sel)
-                                    Icon(Icons.check_circle_rounded,
-                                        color: _T.accent, size: 18),
-                                ]),
-                              ),
-                            );
-                          }),
-                        ],
-                      ]),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// OPERATOR PICKER SHEET
-// ─────────────────────────────────────────────
-
-class _OperatorSheet extends StatelessWidget {
-  final String? current;
-  final bool dark;
-  final ValueChanged<String> onSelect;
-  const _OperatorSheet(
-      {required this.current, required this.dark, required this.onSelect});
-
-  static const _ops = [
-    ('gt', '>', 'Greater than'),
-    ('lt', '<', 'Less than'),
-    ('eq', '=', 'Equal to'),
-    ('gte', '>=', 'Greater or equal'),
-    ('lte', '<=', 'Less or equal'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-          color: _T.surface(dark),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Center(
-            child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                    color: _T.border(dark),
-                    borderRadius: BorderRadius.circular(2)))),
-        const SizedBox(height: 16),
-        Text('How should they compare?',
-            style: TextStyle(
-                color: _T.text(dark),
-                fontWeight: FontWeight.w800,
-                fontSize: 17)),
-        const SizedBox(height: 14),
-        ..._ops.map((op) {
-          final sel = current == op.$1;
-          return GestureDetector(
-            onTap: () => onSelect(op.$1),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              decoration: BoxDecoration(
-                color: sel ? _T.accent.withOpacity(0.1) : _T.surface2(dark),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: sel ? _T.accent.withOpacity(0.5) : _T.border(dark)),
-              ),
-              child: Row(children: [
-                SizedBox(
-                    width: 32,
-                    child: Text(op.$2,
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: sel ? _T.accent : _T.text(dark)))),
-                const SizedBox(width: 8),
-                Text(op.$3,
-                    style: TextStyle(fontSize: 13, color: _T.sub(dark))),
-                if (sel) ...[
-                  const Spacer(),
-                  Icon(Icons.check_rounded, color: _T.accent, size: 18)
-                ],
-              ]),
-            ),
-          );
-        }),
-      ]),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// INDICATOR BUTTON
-// ─────────────────────────────────────────────
-
-class _IndicatorBtn extends StatelessWidget {
-  final String? value;
-  final String hint;
-  final bool dark;
-  final bool isOperator;
-  final VoidCallback onTap;
-
-  const _IndicatorBtn(
-      {required this.value,
-      required this.hint,
-      required this.dark,
-      required this.onTap,
-      this.isOperator = false});
-
-  String get _display {
-    if (value == null) return hint;
-    if (isOperator) {
-      const map = {'gt': '>', 'lt': '<', 'eq': '=', 'gte': '>=', 'lte': '<='};
-      return map[value] ?? value!;
-    }
-    return _indicatorLabel(value!);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = value != null && value!.isNotEmpty;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: hasValue ? _T.accent.withOpacity(0.07) : _T.surface2(dark),
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-              color: hasValue ? _T.accent.withOpacity(0.5) : _T.border(dark)),
-        ),
-        child:
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Flexible(
-              child: Text(_display,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: isOperator ? 14 : 12,
-                      fontWeight:
-                          isOperator ? FontWeight.w800 : FontWeight.w600,
-                      color: hasValue ? _T.text(dark) : _T.sub(dark)))),
-          if (!isOperator) ...[
-            const SizedBox(width: 3),
-            Icon(Icons.keyboard_arrow_down_rounded,
-                size: 14, color: _T.sub(dark))
-          ],
-        ]),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// FILTER ROW
-// ─────────────────────────────────────────────
-
-class FilterRow extends StatefulWidget {
-  final ColumnComparisonFilter filter;
-  final int index;
-  final ValueChanged<ColumnComparisonFilter> onChange;
-  final VoidCallback onRemove;
-
-  const FilterRow(
-      {super.key,
-      required this.filter,
-      required this.index,
-      required this.onChange,
-      required this.onRemove});
-
-  @override
-  State<FilterRow> createState() => _FilterRowState();
-}
-
-class _FilterRowState extends State<FilterRow> {
-  bool _collapsed = false;
-
-  void _pickIndicator(BuildContext ctx, bool dark, bool isLeft) {
-    showModalBottomSheet(
-      context: ctx,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _IndicatorSheet(
-        current: isLeft ? widget.filter.indicatorL : widget.filter.indicatorR,
-        dark: dark,
-        onSelect: (v) {
-          Navigator.pop(ctx);
-          final updated = ColumnComparisonFilter(
-            indicatorL: isLeft ? v : widget.filter.indicatorL,
-            operator: widget.filter.operator,
-            indicatorR: isLeft ? widget.filter.indicatorR : v,
-          );
-          widget.onChange(updated);
-          if (updated.isComplete) setState(() => _collapsed = true);
-        },
-      ),
-    );
-  }
-
-  void _pickOperator(BuildContext ctx, bool dark) {
-    showModalBottomSheet(
-      context: ctx,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _OperatorSheet(
-        current: widget.filter.operator,
-        dark: dark,
-        onSelect: (v) {
-          Navigator.pop(ctx);
-          widget.onChange(ColumnComparisonFilter(
-            indicatorL: widget.filter.indicatorL,
-            operator: v,
-            indicatorR: widget.filter.indicatorR,
-          ));
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final complete = widget.filter.isComplete;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: _T.surface2(dark),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-            color: complete ? _T.accent.withOpacity(0.45) : _T.border(dark)),
-      ),
-      child:
-          complete && _collapsed ? _collapsedView(dark) : _expandedView(dark),
-    );
-  }
-
-  Widget _collapsedView(bool dark) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => setState(() => _collapsed = false),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                  gradient: _T.brandGradient,
-                  borderRadius: BorderRadius.circular(9)),
-              child: const Icon(Icons.tune_rounded,
-                  size: 14, color: Colors.white)),
-          const SizedBox(width: 10),
-          Expanded(
+    return Padding(
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.8,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (_, scroll) => Container(
+          decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24))),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(widget.filter.summary,
-                    style: TextStyle(
-                        color: _T.accent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(widget.filter.plainEnglish,
-                    style: TextStyle(fontSize: 11, color: _T.sub(dark)),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-              ])),
-          const SizedBox(width: 6),
-          GestureDetector(
-            onTap: widget.onRemove,
-            child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                    color: _T.red.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(8)),
-                child: Icon(Icons.close_rounded, size: 13, color: _T.red)),
-          ),
-        ]),
+                    _sheetHandle(c),
+                    const SizedBox(height: 14),
+                    Text(widget.title,
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: c.text)),
+                    const SizedBox(height: 3),
+                    Text(widget.subtitle,
+                        style: TextStyle(fontSize: 12.5, color: c.sub)),
+                    const SizedBox(height: 12),
+                    SxField(
+                      ctrl: _search,
+                      hint: 'Search — try “average”, “volume”, “high”',
+                      onChanged: (v) => setState(() => _q = v),
+                    ),
+                    if (widget.allowNumber) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                                child: SxField(
+                              ctrl: _num,
+                              hint: 'Or compare with a number, e.g. 35',
+                              keyboard: const TextInputType.numberWithOptions(
+                                  decimal: true, signed: true),
+                              errorText: _numErr,
+                              onChanged: (_) {
+                                if (_numErr != null) {
+                                  setState(() => _numErr = null);
+                                }
+                              },
+                            )),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                                width: 84,
+                                child: SxButton(
+                                    label: 'Use',
+                                    height: 46,
+                                    onTap: _useNumber)),
+                          ]),
+                    ],
+                  ]),
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: groups.isEmpty
+                  ? Center(
+                      child: Text('Nothing matches “$_q”',
+                          style: TextStyle(color: c.sub, fontSize: 13)))
+                  : ListView(
+                      controller: scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                      children: [
+                        for (final g in groups.entries) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                            child: Text(g.key.toUpperCase(),
+                                style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.1,
+                                    color: c.sub)),
+                          ),
+                          for (final k in g.value) _valueTile(c, k),
+                        ],
+                      ],
+                    ),
+            ),
+          ]),
+        ),
       ),
     );
   }
 
-  Widget _expandedView(bool dark) {
+  Widget _valueTile(Sx c, String k) {
+    final sel = widget.current == k;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text('RULE ${widget.index + 1}',
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: _T.sub(dark),
-                  letterSpacing: 1.0)),
-          const Spacer(),
-          GestureDetector(
-            onTap: widget.onRemove,
-            child: Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                    color: _T.red.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(7)),
-                child: Icon(Icons.close_rounded, size: 12, color: _T.red)),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: SxCard(
+        radius: 12,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        color: sel ? c.accent.withOpacity(0.10) : c.surface2,
+        borderColor: sel ? c.accent : c.border,
+        onTap: () => _pick(k),
+        child: Row(children: [
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(labelOf(k),
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: sel ? c.accent : c.text)),
+              if (hintOf(k).isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(hintOf(k),
+                    style:
+                        TextStyle(fontSize: 11.5, height: 1.3, color: c.sub)),
+              ],
+            ]),
           ),
+          if (sel) Icon(Icons.check_rounded, color: c.accent, size: 20),
         ]),
-        const SizedBox(height: 6),
-        Text('Compare two values — e.g. “RSI below 35”',
-            style: TextStyle(fontSize: 11, color: _T.sub(dark))),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(
-              flex: 5,
-              child: _IndicatorBtn(
-                  value: widget.filter.indicatorL.isEmpty
-                      ? null
-                      : widget.filter.indicatorL,
-                  hint: 'First value',
-                  dark: dark,
-                  onTap: () => _pickIndicator(context, dark, true))),
-          const SizedBox(width: 6),
-          SizedBox(
-              width: 74,
-              child: _IndicatorBtn(
-                  value: widget.filter.operator.isEmpty
-                      ? null
-                      : widget.filter.operator,
-                  hint: 'vs.',
-                  dark: dark,
-                  isOperator: true,
-                  onTap: () => _pickOperator(context, dark))),
-          const SizedBox(width: 6),
-          Expanded(
-              flex: 5,
-              child: _IndicatorBtn(
-                  value: widget.filter.indicatorR.isEmpty
-                      ? null
-                      : widget.filter.indicatorR,
-                  hint: 'Second value',
-                  dark: dark,
-                  onTap: () => _pickIndicator(context, dark, false))),
-        ]),
+      ),
+    );
+  }
+}
+
+class _OperatorSheet extends StatelessWidget {
+  final String? current;
+  final ValueChanged<String> onSelect;
+  const _OperatorSheet({required this.current, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    return Container(
+      decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
+      padding: EdgeInsets.fromLTRB(
+          20, 12, 20, 24 + MediaQuery.of(context).padding.bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        _sheetHandle(c),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text('How should they compare?',
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w800, color: c.text)),
+        ),
+        const SizedBox(height: 12),
+        for (final op in kOps)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SxCard(
+              radius: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              color:
+                  current == op.key ? c.accent.withOpacity(0.10) : c.surface2,
+              borderColor: current == op.key ? c.accent : c.border,
+              onTap: () {
+                Navigator.pop(context);
+                onSelect(op.key);
+              },
+              child: Row(children: [
+                SizedBox(
+                    width: 36,
+                    child: Text(op.symbol,
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: current == op.key ? c.accent : c.text))),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(op.phrase,
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: c.text)),
+                        Text(op.example,
+                            style: TextStyle(fontSize: 11.5, color: c.sub)),
+                      ]),
+                ),
+                if (current == op.key)
+                  Icon(Icons.check_rounded, color: c.accent, size: 20),
+              ]),
+            ),
+          ),
       ]),
     );
   }
 }
 
 // ─────────────────────────────────────────────
-// STOCK CARD
+// RULE CARD — reads like a sentence
 // ─────────────────────────────────────────────
 
-class StockCard extends StatelessWidget {
-  final GeneratedDataModel stock;
+class _Slot extends StatelessWidget {
+  final String? value;
+  final String placeholder;
   final VoidCallback onTap;
-  final VoidCallback onViewDetails;
-
-  const StockCard(
-      {super.key,
-      required this.stock,
-      required this.onTap,
-      required this.onViewDetails});
+  const _Slot(
+      {required this.value, required this.placeholder, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final isPos = stock.pcnt >= 0;
-    final gainColor = isPos ? _T.green : _T.red;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: _T.surface(dark),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _T.border(dark)),
-          boxShadow: [
-            BoxShadow(
-                color: _T.accent.withOpacity(dark ? 0.10 : 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, 4))
-          ],
-        ),
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text(stock.stckname,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: _T.text(dark),
-                              letterSpacing: 0.1),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis),
-                      if (stock.sec != null)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(stock.sec!,
-                                style: TextStyle(
-                                    fontSize: 11, color: _T.sub(dark)),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis)),
-                    ])),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                          colors: isPos
-                              ? [
-                                  const Color(0xFF16A34A),
-                                  const Color(0xFF15803D)
-                                ]
-                              : [
-                                  const Color(0xFFDC2626),
-                                  const Color(0xFFB91C1C)
-                                ]),
-                      borderRadius: BorderRadius.circular(9),
-                      boxShadow: [
-                        BoxShadow(
-                            color: gainColor.withOpacity(0.25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3))
-                      ]),
-                  child: Text(
-                      '${isPos ? '+' : ''}${stock.pcnt.toStringAsFixed(2)}%',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12)),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('₹${stock.close.toStringAsFixed(2)}',
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: _T.text(dark),
-                          letterSpacing: -0.5)),
-                  Text('Vol ${formatVolume(stock.vol)}',
-                      style: TextStyle(fontSize: 11, color: _T.sub(dark))),
-                ]),
-                const Spacer(),
-                SizedBox(
-                    width: 110,
-                    height: 38,
-                    child: CustomPaint(
-                        painter: _SparklinePainter(
-                            data: stock.performanceSeries, color: gainColor))),
-              ]),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  _MiniChip(
-                      'H', '₹${stock.high.toStringAsFixed(1)}', _T.green, dark),
-                  const SizedBox(width: 5),
-                  _MiniChip(
-                      'L', '₹${stock.low.toStringAsFixed(1)}', _T.red, dark),
-                  if (stock.rsi14 != null) ...[
-                    const SizedBox(width: 5),
-                    _MiniChip(
-                        'RSI', stock.rsi14!.toStringAsFixed(1), _T.accent, dark)
-                  ],
-                  if (stock.ema20 != null) ...[
-                    const SizedBox(width: 5),
-                    _MiniChip('EMA20', '₹${stock.ema20!.toStringAsFixed(0)}',
-                        stock.close > stock.ema20! ? _T.green : _T.red, dark)
-                  ],
-                ]),
-              ),
-            ]),
+    final c = Sx.of(context);
+    final filled = value != null && value!.isNotEmpty;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: filled ? c.surface : c.accent.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+                color: filled ? c.border : c.accent.withOpacity(0.6)),
           ),
-          GestureDetector(
-            onTap: onViewDetails,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: _T.accent.withOpacity(0.05),
-                borderRadius:
-                    const BorderRadius.vertical(bottom: Radius.circular(20)),
-                border: Border(top: BorderSide(color: _T.border(dark))),
-              ),
-              child:
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text('View Details',
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: _T.accent,
-                        letterSpacing: 0.2)),
-                const SizedBox(width: 4),
-                Icon(Icons.arrow_forward_rounded, size: 12, color: _T.accent),
-              ]),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: Text(filled ? value! : placeholder,
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: filled ? c.text : c.accent)),
             ),
-          ),
-        ]),
+            const SizedBox(width: 4),
+            Icon(Icons.expand_more_rounded,
+                size: 16, color: filled ? c.sub : c.accent),
+          ]),
+        ),
       ),
     );
   }
 }
 
-Widget _MiniChip(String label, String value, Color color, bool dark) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: color.withOpacity(0.18))),
-    child: RichText(
-        text: TextSpan(children: [
-      TextSpan(
-          text: '$label ',
-          style: TextStyle(
-              fontSize: 9,
-              color: color.withOpacity(0.85),
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.3)),
-      TextSpan(
-          text: value,
-          style: TextStyle(
-              fontSize: 11,
-              color: dark ? Colors.white70 : Colors.black87,
-              fontWeight: FontWeight.w600)),
-    ])),
-  );
-}
+class _RuleCard extends StatelessWidget {
+  final ColumnComparisonFilter filter;
+  final int index;
+  final VoidCallback onPickLeft;
+  final VoidCallback onPickOp;
+  final VoidCallback onPickRight;
+  final VoidCallback onRemove;
 
-// ─────────────────────────────────────────────
-// PATTERN TILE
-// ─────────────────────────────────────────────
-
-class _PatternTile extends StatelessWidget {
-  final TechnicalPatternModel pattern;
-  final bool isActive;
-  final bool dark;
-  final VoidCallback onTap;
-  const _PatternTile(
-      {super.key,
-      required this.pattern,
-      required this.isActive,
-      required this.dark,
-      required this.onTap});
+  const _RuleCard({
+    super.key,
+    required this.filter,
+    required this.index,
+    required this.onPickLeft,
+    required this.onPickOp,
+    required this.onPickRight,
+    required this.onRemove,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        decoration: BoxDecoration(
-          gradient: isActive ? _T.brandGradient : null,
-          color: isActive ? null : _T.bg(dark),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-              color: isActive ? Colors.transparent : _T.border(dark)),
-          boxShadow: isActive
-              ? [BoxShadow(color: _T.accent.withOpacity(0.30), blurRadius: 10)]
-              : [],
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(children: [
-          Icon(pattern.icon,
-              size: 13, color: isActive ? Colors.white : _T.accent),
-          const SizedBox(width: 6),
-          Expanded(
-              child: Text(pattern.label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isActive ? Colors.white : _T.text(dark)),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis)),
+    final c = Sx.of(context);
+    final f = filter;
+    final why = f.plainEnglish;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SxCard(
+        color: c.surface2,
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('RULE ${index + 1}',
+                style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                    color: c.sub)),
+            const Spacer(),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Remove rule',
+              onPressed: onRemove,
+              icon: Icon(Icons.close_rounded, size: 18, color: c.sub),
+            ),
+          ]),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _Slot(
+                value: f.indicatorL.isEmpty ? null : labelOf(f.indicatorL),
+                placeholder: 'Pick a value',
+                onTap: onPickLeft),
+            _Slot(
+                value: f.operator.isEmpty
+                    ? null
+                    : (opFor(f.operator)?.phrase ?? f.operator),
+                placeholder: 'How to compare',
+                onTap: onPickOp),
+            _Slot(
+                value: f.indicatorR.isEmpty ? null : labelOf(f.indicatorR),
+                placeholder: 'Pick a value or number',
+                onTap: onPickRight),
+          ]),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(
+              f.isComplete
+                  ? (why.isNotEmpty
+                      ? why
+                      : 'Stocks must satisfy: ${f.sentence}.')
+                  : 'Tap each box to fill in the rule.',
+              style: TextStyle(fontSize: 12, height: 1.4, color: c.sub),
+            ),
+          ),
         ]),
       ),
     );
@@ -1677,136 +1503,308 @@ class _PatternTile extends StatelessWidget {
 // READY-MADE SCANNER CARD (horizontal strip)
 // ─────────────────────────────────────────────
 
-class _ScannerChip extends StatelessWidget {
+class _IdeaCard extends StatelessWidget {
   final TechnicalPatternModel pattern;
-  final bool isActive;
-  final bool dark;
+  final bool active;
   final VoidCallback onTap;
-  const _ScannerChip(
-      {required this.pattern,
-      required this.isActive,
-      required this.dark,
-      required this.onTap});
+  const _IdeaCard(
+      {required this.pattern, required this.active, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 158,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          gradient: isActive ? _T.brandGradient : null,
-          color: isActive ? null : _T.surface2(dark),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-              color: isActive ? Colors.transparent : _T.border(dark)),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                      color: _T.accent.withOpacity(0.28),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4))
-                ]
-              : [],
-        ),
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(children: [
-                Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                        color: isActive
-                            ? Colors.white.withOpacity(0.2)
-                            : _T.accent.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(9)),
-                    child: Icon(pattern.icon,
-                        size: 15, color: isActive ? Colors.white : _T.accent)),
-                const Spacer(),
-                if (isActive)
-                  const Icon(Icons.check_circle_rounded,
-                      color: Colors.white, size: 16),
-              ]),
-              const SizedBox(height: 8),
-              Text(pattern.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: isActive ? Colors.white : _T.text(dark))),
-              const SizedBox(height: 3),
-              Text(pattern.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.3,
-                      color: isActive
-                          ? Colors.white.withOpacity(0.85)
-                          : _T.sub(dark))),
-            ]),
+    final c = Sx.of(context);
+    final n = pattern.filters.length;
+    return SizedBox(
+      width: 206,
+      child: SxCard(
+        radius: 16,
+        padding: const EdgeInsets.all(14),
+        color: active ? c.accent.withOpacity(0.08) : c.surface,
+        borderColor: active ? c.accent : c.border,
+        onTap: onTap,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                  color: c.accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10)),
+              child: Icon(pattern.icon, size: 18, color: c.accent),
+            ),
+            const Spacer(),
+            if (active)
+              Icon(Icons.check_circle_rounded, size: 20, color: c.accent),
+          ]),
+          const SizedBox(height: 10),
+          Text(pattern.label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                  color: c.text)),
+          const SizedBox(height: 4),
+          Expanded(
+            child: Text(pattern.description,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, height: 1.35, color: c.sub)),
+          ),
+          Text(
+              active
+                  ? 'Running now'
+                  : '$n rule${n == 1 ? '' : 's'} · tap to run',
+              style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.accent)),
+        ]),
       ),
     );
   }
 }
 
 // ─────────────────────────────────────────────
-// SHARED CARD CONTAINER
+// RESULT CARD
 // ─────────────────────────────────────────────
 
-class _Card extends StatelessWidget {
-  final bool dark;
-  final Widget child;
-  const _Card({required this.dark, required this.child});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: _T.surface(dark),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _T.border(dark)),
-          boxShadow: [
-            BoxShadow(
-                color: _T.accent.withOpacity(dark ? 0.10 : 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 4))
-          ],
-        ),
-        child: child,
-      );
+class _Tag {
+  final String text;
+  final Color color;
+  const _Tag(this.text, this.color);
 }
 
-// ─────────────────────────────────────────────
-// SKELETON CARD
-// ─────────────────────────────────────────────
+class _StockTile extends StatelessWidget {
+  final GeneratedDataModel stock;
+  final VoidCallback onOpen;
+  const _StockTile({required this.stock, required this.onOpen});
 
-class _SkeletonCard extends StatefulWidget {
-  final bool dark;
-  const _SkeletonCard({required this.dark});
-  @override
-  State<_SkeletonCard> createState() => _SkeletonCardState();
-}
-
-class _SkeletonCardState extends State<_SkeletonCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _anim;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1100))
-      ..repeat(reverse: true);
-    _anim = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
+  List<_Tag> _tags(Sx c) {
+    final out = <_Tag>[];
+    final r = stock.rsi14;
+    if (r != null) {
+      final v = r.toStringAsFixed(0);
+      if (r > 70) {
+        out.add(_Tag('RSI $v · ran up fast', c.caution));
+      } else if (r < 30) {
+        out.add(_Tag('RSI $v · sold hard', c.caution));
+      } else if (r >= 50) {
+        out.add(_Tag('RSI $v · buyers ahead', c.gain));
+      } else {
+        out.add(_Tag('RSI $v · sellers ahead', c.loss));
+      }
+    }
+    final e = stock.ema50;
+    if (e != null) {
+      out.add(stock.close > e
+          ? _Tag('Above 50-day trend', c.gain)
+          : _Tag('Below 50-day trend', c.loss));
+    }
+    if (stock.busyToday) out.add(_Tag('Unusually busy today', c.accent));
+    return out;
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    final up = stock.pcnt >= 0;
+    final tone = up ? c.gain : c.loss;
+    final initials =
+        stock.symbol.length >= 2 ? stock.symbol.substring(0, 2) : stock.symbol;
+    return SxCard(
+      padding: EdgeInsets.zero,
+      onTap: onOpen,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: c.surface2,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.border)),
+                child: Text(initials,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: c.text)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(stock.symbol,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.text)),
+                      if (stock.sec != null && stock.sec!.isNotEmpty)
+                        Text(stock.sec!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: c.sub)),
+                    ]),
+              ),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(_rs(stock.close),
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: c.text)),
+                const SizedBox(height: 3),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(
+                      up
+                          ? Icons.arrow_drop_up_rounded
+                          : Icons.arrow_drop_down_rounded,
+                      size: 20,
+                      color: tone),
+                  Text('${stock.pcnt.abs().toStringAsFixed(2)}% today',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tone)),
+                ]),
+              ]),
+            ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 34,
+              width: double.infinity,
+              child: CustomPaint(
+                  painter: _SparkPainter(stock.performanceSeries, tone)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+                'Last 8 days · Today ${_rs(stock.low)} – ${_rs(stock.high)} · Volume ${formatVolume(stock.vol)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: c.sub)),
+            if (_tags(c).isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final t in _tags(c))
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                        color: t.color.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(20)),
+                    child: Text(t.text,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: t.color)),
+                  ),
+              ]),
+            ],
+          ]),
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration:
+              BoxDecoration(border: Border(top: BorderSide(color: c.border))),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('View full details',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.accent)),
+            const SizedBox(width: 4),
+            Icon(Icons.arrow_forward_rounded, size: 14, color: c.accent),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Skeleton extends StatefulWidget {
+  const _Skeleton();
+  @override
+  State<_Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<_Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1000))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    Widget bar(double w, double h) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+            color: c.surface2, borderRadius: BorderRadius.circular(6)));
+    return FadeTransition(
+      opacity: Tween(begin: 0.45, end: 1.0).animate(_a),
+      child: SxCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+                width: 40,
+                height: 40,
+                decoration:
+                    BoxDecoration(color: c.surface2, shape: BoxShape.circle)),
+            const SizedBox(width: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              bar(110, 14),
+              const SizedBox(height: 6),
+              bar(70, 10),
+            ]),
+            const Spacer(),
+            bar(70, 16),
+          ]),
+          const SizedBox(height: 16),
+          bar(double.infinity, 30),
+          const SizedBox(height: 12),
+          Row(children: [bar(90, 22), const SizedBox(width: 6), bar(110, 22)]),
+        ]),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// ALL READY-MADE SCANNERS (full page)
+// returns the chosen TechnicalPatternModel via Navigator.pop
+// ─────────────────────────────────────────────
+
+class AllScannersPage extends StatefulWidget {
+  final List<TechnicalPatternModel> patterns;
+  final String? activeKey;
+  const AllScannersPage(
+      {super.key, required this.patterns, required this.activeKey});
+
+  @override
+  State<AllScannersPage> createState() => _AllScannersPageState();
+}
+
+class _AllScannersPageState extends State<AllScannersPage> {
+  String _cat = 'All';
+  String _q = '';
+  final _ctrl = TextEditingController();
+  final _open = <String>{};
 
   @override
   void dispose() {
@@ -1814,232 +1812,198 @@ class _SkeletonCardState extends State<_SkeletonCard>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final sh = widget.dark ? _T.darkChip : const Color(0xFFE9EBF5);
-    return FadeTransition(
-      opacity: Tween(begin: 0.5, end: 1.0).animate(_anim),
-      child: Container(
-        height: 140,
-        decoration: BoxDecoration(
-            color: _T.surface(widget.dark),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _T.border(widget.dark))),
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            _Box(w: 130, h: 13, c: sh),
-            const Spacer(),
-            _Box(w: 58, h: 22, c: sh, r: 9)
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _Box(w: 100, h: 20, c: sh),
-              const SizedBox(height: 5),
-              _Box(w: 65, h: 10, c: sh)
-            ]),
-            const Spacer(),
-            _Box(w: 110, h: 38, c: sh, r: 7),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            _Box(w: 60, h: 22, c: sh, r: 7),
-            const SizedBox(width: 5),
-            _Box(w: 60, h: 22, c: sh, r: 7)
-          ]),
-        ]),
-      ),
-    );
-  }
-}
+  List<String> get _cats => [
+        'All',
+        ...{...widget.patterns.map((p) => p.category)}
+      ];
 
-class _Box extends StatelessWidget {
-  final double w, h;
-  final Color c;
-  final double r;
-  const _Box({required this.w, required this.h, required this.c, this.r = 4});
-  @override
-  Widget build(BuildContext context) => Container(
-      width: w,
-      height: h,
-      decoration:
-          BoxDecoration(color: c, borderRadius: BorderRadius.circular(r)));
-}
-
-// ─────────────────────────────────────────────
-// ALL PATTERNS PAGE (bottom sheet → full page)
-// ─────────────────────────────────────────────
-
-class AllPatternsPage extends StatefulWidget {
-  final List<TechnicalPatternModel> patterns;
-  final String? activePatternKey;
-  final ValueChanged<TechnicalPatternModel> onSelect;
-  final bool dark;
-
-  const AllPatternsPage(
-      {super.key,
-      required this.patterns,
-      required this.activePatternKey,
-      required this.onSelect,
-      required this.dark});
-
-  @override
-  State<AllPatternsPage> createState() => _AllPatternsPageState();
-}
-
-class _AllPatternsPageState extends State<AllPatternsPage> {
-  String _categoryFilter = 'All';
-  String _search = '';
-  final _searchCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  List<String> get _categories {
-    final cats = {'All', ...widget.patterns.map((p) => p.category)};
-    return cats.toList();
-  }
-
-  List<TechnicalPatternModel> get _filtered {
+  List<TechnicalPatternModel> get _list {
+    final q = _q.toLowerCase();
     return widget.patterns.where((p) {
-      final matchCat =
-          _categoryFilter == 'All' || p.category == _categoryFilter;
-      final matchSearch = _search.isEmpty ||
-          p.label.toLowerCase().contains(_search.toLowerCase()) ||
-          p.description.toLowerCase().contains(_search.toLowerCase());
-      return matchCat && matchSearch;
+      final okCat = _cat == 'All' || p.category == _cat;
+      final okQ = q.isEmpty ||
+          p.label.toLowerCase().contains(q) ||
+          p.description.toLowerCase().contains(q);
+      return okCat && okQ;
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = widget.dark;
+    final c = Sx.of(context);
+    final list = _list;
     return Scaffold(
-      backgroundColor: _T.bg(dark),
+      backgroundColor: c.bg,
       appBar: AppBar(
-        backgroundColor: _T.surface(dark),
-        surfaceTintColor: Colors.transparent,
+        backgroundColor: c.bg,
         elevation: 0,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-              margin: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                  color: _T.surface2(dark),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _T.border(dark))),
-              child: Icon(Icons.arrow_back_ios_new_rounded,
-                  size: 14, color: _T.text(dark))),
-        ),
-        title: Text('Ready-Made Scanners',
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: c.text),
+        title: Text('Ready-made scanners',
             style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: _T.text(dark))),
-        bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Divider(height: 1, color: _T.border(dark))),
+                fontSize: 17, fontWeight: FontWeight.w800, color: c.text)),
       ),
       body: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: Container(
-            height: 44,
-            decoration: BoxDecoration(
-                color: _T.surface(dark),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: _T.border(dark))),
-            child: Row(children: [
-              const SizedBox(width: 12),
-              Icon(Icons.search_rounded, size: 18, color: _T.sub(dark)),
-              const SizedBox(width: 8),
-              Expanded(
-                  child: TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _search = v),
-                style: TextStyle(fontSize: 14, color: _T.text(dark)),
-                decoration: InputDecoration(
-                    hintText: 'Search ready-made scanners…',
-                    hintStyle: TextStyle(fontSize: 13, color: _T.sub(dark)),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero),
-              )),
-              if (_search.isNotEmpty)
-                GestureDetector(
-                    onTap: () {
-                      _searchCtrl.clear();
-                      setState(() => _search = '');
-                    },
-                    child: Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: Icon(Icons.close_rounded,
-                            size: 16, color: _T.sub(dark)))),
-            ]),
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: SxField(
+              ctrl: _ctrl,
+              hint: 'Search — e.g. “breakout”, “dip”',
+              onChanged: (v) => setState(() => _q = v)),
         ),
         SizedBox(
-          height: 48,
+          height: 52,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            itemCount: _categories.length,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            itemCount: _cats.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (_, i) {
-              final cat = _categories[i];
-              final sel = _categoryFilter == cat;
+              final cat = _cats[i];
+              final sel = cat == _cat;
               return GestureDetector(
-                onTap: () => setState(() => _categoryFilter = cat),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                onTap: () => setState(() => _cat = cat),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                      gradient: sel ? _T.brandGradient : null,
-                      color: sel ? null : _T.surface(dark),
+                      color: sel ? c.text : Colors.transparent,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: sel ? Colors.transparent : _T.border(dark))),
+                      border: Border.all(color: sel ? c.text : c.border)),
                   child: Text(cat,
                       style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: sel ? Colors.white : _T.text(dark))),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: sel ? c.bg : c.text)),
                 ),
               );
             },
           ),
         ),
         Expanded(
-          child: _filtered.isEmpty
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.search_off_rounded, size: 44, color: _T.sub(dark)),
-                  const SizedBox(height: 12),
-                  Text('No scanners found',
-                      style: TextStyle(
-                          color: _T.text(dark),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15)),
-                ]))
+          child: list.isEmpty
+              ? const SxEmpty(
+                  icon: Icons.search_off_rounded,
+                  title: 'No scanners found',
+                  subtitle: 'Try a different word or category.')
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  itemCount: _filtered.length,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                  itemCount: list.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (_, i) {
-                    final p = _filtered[i];
-                    final isActive = widget.activePatternKey == p.key;
-                    return _AllPatternCard(
-                      pattern: p,
-                      isActive: isActive,
-                      dark: dark,
-                      onUse: () {
-                        widget.onSelect(p);
-                        Navigator.pop(context);
-                      },
+                    final p = list[i];
+                    final active = widget.activeKey == p.key;
+                    final open = _open.contains(p.key);
+                    return SxCard(
+                      padding: EdgeInsets.zero,
+                      borderColor: active ? c.accent : c.border,
+                      child: Column(children: [
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                      color: c.accent.withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(12)),
+                                  child:
+                                      Icon(p.icon, size: 20, color: c.accent),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(p.label,
+                                            style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
+                                                color: c.text)),
+                                        const SizedBox(height: 3),
+                                        Text(p.description,
+                                            style: TextStyle(
+                                                fontSize: 12.5,
+                                                height: 1.4,
+                                                color: c.sub)),
+                                      ]),
+                                ),
+                              ]),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                          child: Row(children: [
+                            InkWell(
+                              onTap: () => setState(() {
+                                open ? _open.remove(p.key) : _open.add(p.key);
+                              }),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                child: Row(children: [
+                                  Text(
+                                      open
+                                          ? 'Hide rules'
+                                          : 'What it looks for (${p.filters.length})',
+                                      style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.sub)),
+                                  Icon(
+                                      open
+                                          ? Icons.expand_less_rounded
+                                          : Icons.expand_more_rounded,
+                                      size: 18,
+                                      color: c.sub),
+                                ]),
+                              ),
+                            ),
+                            const Spacer(),
+                            SxButton(
+                                label: active ? 'Using' : 'Use',
+                                height: 38,
+                                fill: false,
+                                onTap: () => Navigator.pop(context, p)),
+                          ]),
+                        ),
+                        if (open)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                            child: Column(children: [
+                              for (final f in p.filters)
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                      color: c.surface2,
+                                      borderRadius: BorderRadius.circular(10)),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(f.sentence,
+                                            style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: c.text)),
+                                        if (f.plainEnglish.isNotEmpty)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 2),
+                                            child: Text(f.plainEnglish,
+                                                style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: c.sub)),
+                                          ),
+                                      ]),
+                                ),
+                            ]),
+                          ),
+                      ]),
                     );
                   },
                 ),
@@ -2049,521 +2013,132 @@ class _AllPatternsPageState extends State<AllPatternsPage> {
   }
 }
 
-class _AllPatternCard extends StatefulWidget {
-  final TechnicalPatternModel pattern;
-  final bool isActive;
-  final bool dark;
-  final VoidCallback onUse;
-  const _AllPatternCard(
-      {required this.pattern,
-      required this.isActive,
-      required this.dark,
-      required this.onUse});
-
-  @override
-  State<_AllPatternCard> createState() => _AllPatternCardState();
-}
-
-class _AllPatternCardState extends State<_AllPatternCard> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = widget.pattern;
-    final dark = widget.dark;
-    final active = widget.isActive;
-    return Container(
-      decoration: BoxDecoration(
-        color: active ? _T.accent.withOpacity(0.06) : _T.surface(dark),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: active ? _T.accent.withOpacity(0.5) : _T.border(dark)),
-      ),
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(children: [
-            Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                    gradient: active ? _T.brandGradient : null,
-                    color: active ? null : _T.accent.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(12)),
-                child: Icon(p.icon,
-                    size: 20, color: active ? Colors.white : _T.accent)),
-            const SizedBox(width: 12),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Row(children: [
-                    Flexible(
-                      child: Text(p.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: _T.text(dark))),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                            color: _T.accent.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(20)),
-                        child: Text(p.category,
-                            style: TextStyle(
-                                fontSize: 9,
-                                color: _T.accent,
-                                fontWeight: FontWeight.w700))),
-                  ]),
-                  const SizedBox(height: 3),
-                  Text(p.description,
-                      style: TextStyle(fontSize: 12, color: _T.sub(dark))),
-                ])),
-          ]),
-        ),
-        Divider(height: 1, color: _T.border(dark)),
-        InkWell(
-          onTap: () => setState(() => _expanded = !_expanded),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(children: [
-              Text(
-                  '${p.filters.length} rule${p.filters.length == 1 ? '' : 's'}',
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: _T.sub(dark),
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 4),
-              AnimatedRotation(
-                turns: _expanded ? 0.5 : 0,
-                duration: const Duration(milliseconds: 160),
-                child: Icon(Icons.keyboard_arrow_down_rounded,
-                    size: 15, color: _T.sub(dark)),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: widget.onUse,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                  decoration: BoxDecoration(
-                      gradient: _T.brandGradient,
-                      borderRadius: BorderRadius.circular(9)),
-                  child: const Text('Use',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700)),
-                ),
-              ),
-            ]),
-          ),
-        ),
-        if (_expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: p.filters
-                    .map((f) => Container(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                              color: _T.surface2(dark),
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(color: _T.border(dark))),
-                          child: Row(children: [
-                            Icon(Icons.tune_rounded,
-                                size: 12, color: _T.accent),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(f.summary,
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: _T.text(dark))),
-                                    const SizedBox(height: 2),
-                                    Text(f.plainEnglish,
-                                        style: TextStyle(
-                                            fontSize: 10.5,
-                                            color: _T.sub(dark))),
-                                  ]),
-                            ),
-                          ]),
-                        ))
-                    .toList()),
-          ),
-      ]),
-    );
-  }
-}
-
 // ─────────────────────────────────────────────
-// SAVE SCANNER DIALOG
+// FIRST-OPEN SHEET
+//  • picking a scanner / "build my own" → marks seen
+//  • "Show me later" or swipe-away → shows again next visit
 // ─────────────────────────────────────────────
 
-class _SaveScannerDialog extends StatefulWidget {
-  final bool dark;
-  const _SaveScannerDialog({required this.dark});
-
-  @override
-  State<_SaveScannerDialog> createState() => _SaveScannerDialogState();
-}
-
-class _SaveScannerDialogState extends State<_SaveScannerDialog> {
-  final _nameCtrl = TextEditingController();
-  final _descCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = widget.dark;
-    return Dialog(
-      backgroundColor: _T.surface(dark),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                    gradient: _T.brandGradient,
-                    borderRadius: BorderRadius.circular(11)),
-                child: const Icon(Icons.bookmark_add_rounded,
-                    color: Colors.white, size: 18)),
-            const SizedBox(width: 10),
-            Text('Save this scanner',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: _T.text(dark))),
-          ]),
-          const SizedBox(height: 6),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Give it a name so you can re-run it anytime.',
-                  style: TextStyle(fontSize: 12, color: _T.sub(dark)))),
-          const SizedBox(height: 16),
-          _Field(
-              ctrl: _nameCtrl,
-              hint: 'Name — e.g. "My Uptrend Picks" *',
-              dark: dark),
-          const SizedBox(height: 10),
-          _Field(
-              ctrl: _descCtrl,
-              hint: 'Note to yourself (optional)',
-              dark: dark,
-              maxLines: 2),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(
-                child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                    color: _T.surface2(dark),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(color: _T.border(dark))),
-                child: Center(
-                    child: Text('Cancel',
-                        style: TextStyle(
-                            color: _T.sub(dark), fontWeight: FontWeight.w600))),
-              ),
-            )),
-            const SizedBox(width: 10),
-            Expanded(
-                child: GestureDetector(
-              onTap: () {
-                if (_nameCtrl.text.trim().isEmpty) return;
-                Navigator.pop(context, {
-                  'name': _nameCtrl.text.trim(),
-                  'desc': _descCtrl.text.trim()
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                    gradient: _T.brandGradient,
-                    borderRadius: BorderRadius.circular(13)),
-                child: const Center(
-                    child: Text('Save',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w700))),
-              ),
-            )),
-          ]),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Field extends StatelessWidget {
-  final TextEditingController ctrl;
-  final String hint;
-  final bool dark;
-  final int maxLines;
-  const _Field(
-      {required this.ctrl,
-      required this.hint,
-      required this.dark,
-      this.maxLines = 1});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-            color: _T.surface2(dark),
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: _T.border(dark))),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        child: TextField(
-          controller: ctrl,
-          maxLines: maxLines,
-          style: TextStyle(fontSize: 14, color: _T.text(dark)),
-          decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: TextStyle(fontSize: 13, color: _T.sub(dark)),
-              border: InputBorder.none,
-              contentPadding:
-                  EdgeInsets.symmetric(vertical: maxLines > 1 ? 8 : 0)),
-        ),
-      );
-}
-
-// ─────────────────────────────────────────────
-// ENUM
-// ─────────────────────────────────────────────
-
-enum _LoadState { idle, loading, error, loaded }
-
-// ─────────────────────────────────────────────
-// ONBOARDING KEY (bumped to v2)
-// ─────────────────────────────────────────────
-
-const _kOnboardingShownKey = 'screener_pro_onboarding_shown_v2';
-
-// ─────────────────────────────────────────────
-// FIRST-OPEN ONBOARDING BOTTOM SHEET
-//   • Shows real Supabase technical_patterns.
-//   • "Show me later" / swipe → leaves key unmarked (shows again).
-//   • Picking a scanner OR "I'll build my own" → marks seen.
-// ─────────────────────────────────────────────
+const _kOnboardingKey = 'screener_pro_onboarding_shown_v3';
 
 class _OnboardingSheet extends StatelessWidget {
-  final bool dark;
   final List<TechnicalPatternModel> patterns;
-  final void Function(TechnicalPatternModel pattern) onPickPattern;
-  final VoidCallback onCreateOwn;
-  final VoidCallback onShowLater;
+  final ValueChanged<TechnicalPatternModel> onPick;
+  final VoidCallback onBuildOwn;
+  final VoidCallback onLater;
 
   const _OnboardingSheet({
-    required this.dark,
     required this.patterns,
-    required this.onPickPattern,
-    required this.onCreateOwn,
-    required this.onShowLater,
+    required this.onPick,
+    required this.onBuildOwn,
+    required this.onLater,
   });
 
   @override
   Widget build(BuildContext context) {
-    // Show a handful on the sheet; "See all" isn't needed here since this
-    // is the first-run welcome — the strip on the page covers browsing.
+    final c = Sx.of(context);
     final preview = patterns.take(5).toList();
-
     return DraggableScrollableSheet(
-      initialChildSize: 0.82,
-      maxChildSize: 0.95,
+      initialChildSize: 0.88,
       minChildSize: 0.5,
+      maxChildSize: 0.95,
       expand: false,
-      builder: (_, ctrl) => Container(
+      builder: (_, scroll) => Container(
         decoration: BoxDecoration(
-          color: _T.surface(dark),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        ),
+            color: c.bg,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(26))),
         child: ListView(
-          controller: ctrl,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          controller: scroll,
+          padding: EdgeInsets.fromLTRB(
+              20, 12, 20, 20 + MediaQuery.of(context).padding.bottom),
           children: [
-            Center(
-                child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                        color: _T.border(dark),
-                        borderRadius: BorderRadius.circular(2)))),
-            const SizedBox(height: 20),
-
-            // ── Hero header ──
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: _T.brandGradient,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                      color: _T.accent.withOpacity(0.30),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6))
-                ],
-              ),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.radar_rounded,
-                        color: Colors.white, size: 30),
-                    const SizedBox(height: 10),
-                    const Text('Welcome to Screener Pro',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.3)),
-                    const SizedBox(height: 5),
-                    Text(
-                        'A scanner is just a set of rules that finds stocks for you. Start with a ready-made one, or build your own in seconds.',
-                        style: TextStyle(
-                            color: Colors.white.withOpacity(0.85),
-                            fontSize: 12.5,
-                            height: 1.5)),
-                  ]),
-            ),
-            const SizedBox(height: 20),
-
-            // ── Ready-made scanners from Supabase ──
-            Text('START WITH A READY-MADE SCANNER',
+            _sheetHandle(c),
+            const SizedBox(height: 22),
+            Text('Let’s find you some stocks',
                 style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 24,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                    color: _T.sub(dark))),
-            const SizedBox(height: 10),
-
-            if (preview.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: _T.surface2(dark),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _T.border(dark)),
-                ),
-                child: Row(children: [
-                  Icon(Icons.hourglass_empty_rounded,
-                      size: 16, color: _T.sub(dark)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                        'No ready-made scanners available right now — build your own below.',
-                        style: TextStyle(fontSize: 12, color: _T.sub(dark))),
-                  ),
-                ]),
-              )
-            else
-              for (final p in preview) ...[
-                GestureDetector(
-                  onTap: () => onPickPattern(p),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: _T.surface2(dark),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _T.border(dark)),
-                    ),
-                    child: Row(children: [
-                      Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                              color: _T.accent.withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(12)),
-                          child: Icon(p.icon, color: _T.accent, size: 21)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text(p.label,
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: _T.text(dark))),
-                            const SizedBox(height: 3),
-                            Text(p.description,
-                                style: TextStyle(
-                                    fontSize: 11.5, color: _T.sub(dark)),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis),
-                          ])),
-                      const SizedBox(width: 8),
-                      Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                              gradient: _T.brandGradient,
-                              borderRadius: BorderRadius.circular(9)),
-                          child: const Text('Try',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800))),
-                    ]),
-                  ),
-                ),
-              ],
-
+                    height: 1.15,
+                    letterSpacing: -0.5,
+                    color: c.text)),
             const SizedBox(height: 8),
-
-            // ── Create your own ──
-            GestureDetector(
-              onTap: onCreateOwn,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                        color: _T.accent.withOpacity(0.45), width: 1.5),
-                    color: _T.accent.withOpacity(0.06)),
-                child:
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.tune_rounded, size: 16, color: _T.accent),
-                  const SizedBox(width: 8),
-                  Text('I\'ll build my own scanner',
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: _T.accent)),
-                ]),
+            Text(
+                'A scanner is just a checklist. Stocks that pass every item on it show up in your results.\n\nNot sure where to begin? Try one of these — you can change anything afterwards.',
+                style: TextStyle(fontSize: 14, height: 1.5, color: c.sub)),
+            const SizedBox(height: 20),
+            for (final p in preview)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SxCard(
+                  onTap: () => onPick(p),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                                color: c.accent.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(11)),
+                            child: Icon(p.icon, size: 20, color: c.accent),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                              child: Text(p.label,
+                                  style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.text))),
+                          Text('Try',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.accent)),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: c.accent),
+                        ]),
+                        const SizedBox(height: 8),
+                        Text(p.description,
+                            style: TextStyle(
+                                fontSize: 12.5, height: 1.4, color: c.sub)),
+                        if (p.filters.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          for (final f in p.filters.take(2))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Icon(Icons.check_rounded,
+                                          size: 14, color: c.gain),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                        child: Text(f.sentence,
+                                            style: TextStyle(
+                                                fontSize: 12, color: c.text))),
+                                  ]),
+                            ),
+                        ],
+                      ]),
+                ),
               ),
-            ),
-
             const SizedBox(height: 6),
-
-            // ── Show me later (leaves key unmarked) ──
+            SxButton(
+                label: 'I’ll build my own',
+                icon: Icons.tune_rounded,
+                kind: SxBtnKind.secondary,
+                onTap: onBuildOwn),
+            const SizedBox(height: 4),
             Center(
               child: TextButton(
-                onPressed: onShowLater,
+                onPressed: onLater,
                 child: Text('Show me later',
-                    style: TextStyle(color: _T.sub(dark), fontSize: 13)),
+                    style: TextStyle(color: c.sub, fontSize: 13.5)),
               ),
             ),
           ],
@@ -2572,9 +2147,55 @@ class _OnboardingSheet extends StatelessWidget {
     );
   }
 }
+
 // ─────────────────────────────────────────────
-// MAIN SCREENER PAGE
+// SECTION HEADER
 // ─────────────────────────────────────────────
+
+class _SectionHeader extends StatelessWidget {
+  final String step;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+  const _SectionHeader(
+      {required this.step,
+      required this.title,
+      required this.subtitle,
+      this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Sx.of(context);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: c.text, shape: BoxShape.circle),
+        child: Text(step,
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w800, color: c.bg)),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w800, color: c.text)),
+          const SizedBox(height: 2),
+          Text(subtitle, style: TextStyle(fontSize: 12.5, color: c.sub)),
+        ]),
+      ),
+      if (trailing != null) trailing!,
+    ]);
+  }
+}
+
+enum _LoadState { idle, loading, error, loaded }
+
+// ═══════════════════════════════════════════════════════════════
+// MAIN SCREEN
+// ═══════════════════════════════════════════════════════════════
 
 class StockScreenerPagePro extends StatefulWidget {
   const StockScreenerPagePro({super.key});
@@ -2585,95 +2206,57 @@ class StockScreenerPagePro extends StatefulWidget {
 
 class _StockScreenerPageProState extends State<StockScreenerPagePro> {
   final _service = StockScreenerService();
-  final _fbService = ScannerFirebaseService();
+  final _fb = ScannerFirebaseService();
+  final _subs = SubscriptionService();
   final _searchCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  final _resultsKey = GlobalKey();
 
   List<ColumnComparisonFilter> _filters = [];
   List<GeneratedDataModel> _stocks = [];
   List<TechnicalPatternModel> _patterns = [];
-  _LoadState _patternsState = _LoadState.idle;
+  _LoadState _patternsState = _LoadState.loading;
+  late final Future<void> _patternsFuture;
 
   String _searchTerm = '';
   String? _activePatternKey;
-  String? _loadedScannerName;
-  String? _loadedScannerId;
-  String? _loadedScannerDescription;
-  DateTime? _loadedScannerCreatedAt;
+  String? _loadedName;
+  String? _loadedId;
+  String? _loadedDesc;
+  DateTime? _loadedCreatedAt;
+
   bool _loading = false;
-  bool _filtersApplied = false;
+  bool _applied = false; // a run has completed at least once
+  bool _stale = false; // rules changed since last run
+  bool _isSaved = false;
   int _page = 1;
   int _total = 0;
   static const _pageSize = 10;
 
-  /// A run needs either a search term or at least one COMPLETE rule.
-  bool get _hasInput =>
-      _searchTerm.isNotEmpty || _filters.any((f) => f.isComplete);
-
-  bool _isSaved = false;
-  final _subsService = SubscriptionService();
   SubscriptionInfo _subInfo = SubscriptionInfo.free;
   int _savedCount = 0;
+
+  bool get _hasInput =>
+      _searchTerm.trim().isNotEmpty || _filters.any((f) => f.isValid);
+  int get _readyRules => _filters.where((f) => f.isValid).length;
 
   @override
   void initState() {
     super.initState();
-    _loadPatterns();
-    _loadSubscriptionStatus();
+    _patternsFuture = _loadPatterns();
+    _refreshUsage();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final args = Get.arguments;
       if (args is SavedScanner) {
         _loadScanner(args);
       } else if (args is Map) {
         final map = Map<String, dynamic>.from(args);
-        final id = map['id']?.toString() ?? '';
-        _loadScanner(SavedScanner.fromRealtimeDatabase(id, map));
+        _loadScanner(SavedScanner.fromRealtimeDatabase(
+            map['id']?.toString() ?? '', map));
       } else {
         _maybeShowOnboarding();
       }
     });
-  }
-
-  /// Shows the welcome sheet once (first launch only, key bumped to v2).
-  /// "Show me later" / swipe leaves it unmarked → it shows again next visit.
-  /// Picking a scanner or "I'll build my own" marks it as seen.
-  Future<void> _maybeShowOnboarding() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final shown = prefs.getBool(_kOnboardingShownKey) ?? false;
-      if (!mounted || shown) return;
-      if (_patternsState == _LoadState.idle ||
-          _patternsState == _LoadState.loading) {
-        // Wait briefly for patterns to arrive so the sheet shows real ones.
-        await Future.delayed(const Duration(milliseconds: 600));
-      }
-      if (!mounted) return;
-
-      showModalBottomSheet(
-        context: context,
-        backgroundColor: Colors.transparent,
-        isScrollControlled: true,
-        isDismissible: true,
-        builder: (_) => _OnboardingSheet(
-          dark: _isDark,
-          patterns: _patterns,
-          onPickPattern: (p) async {
-            Navigator.pop(context);
-            await prefs.setBool(_kOnboardingShownKey, true);
-            _applyPattern(p);
-          },
-          onCreateOwn: () async {
-            Navigator.pop(context);
-            await prefs.setBool(_kOnboardingShownKey, true);
-            _snack('Add a rule below, then tap “Run Screener”', ok: true);
-          },
-          onShowLater: () {
-            // Do NOT mark seen — sheet returns next visit.
-            Navigator.pop(context);
-          },
-        ),
-      );
-    } catch (_) {}
   }
 
   @override
@@ -2683,917 +2266,811 @@ class _StockScreenerPageProState extends State<StockScreenerPagePro> {
     super.dispose();
   }
 
-  Future<void> _loadPatterns() async {
-    setState(() => _patternsState = _LoadState.loading);
+  // ── data ────────────────────────────────────
+
+  Future<void> _loadPatterns({bool retry = false}) async {
+    if (retry) setState(() => _patternsState = _LoadState.loading);
     try {
       final p = await _service.fetchPatterns();
+      if (!mounted) return;
       setState(() {
         _patterns = p;
         _patternsState = _LoadState.loaded;
       });
     } catch (_) {
-      setState(() => _patternsState = _LoadState.error);
+      if (mounted) setState(() => _patternsState = _LoadState.error);
     }
   }
 
-  Future<void> _loadSubscriptionStatus() async {
+  Future<void> _refreshUsage() async {
     try {
-      final results = await Future.wait([
-        _subsService.fetchSubscriptionInfo(),
-        _fbService.fetchScanners(),
+      final r = await Future.wait([
+        _subs.fetchSubscriptionInfo(),
+        _fb.fetchScanners(),
       ]);
-      if (mounted) {
-        setState(() {
-          _subInfo = results[0] as SubscriptionInfo;
-          _savedCount = (results[1] as List).length;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _subInfo = r[0] as SubscriptionInfo;
+        _savedCount = (r[1] as List).length;
+      });
     } catch (_) {}
   }
 
-  Widget _buildUsageBanner(bool dark) {
-    final max = _subInfo.limit;
-    final pct = (_savedCount / max).clamp(0.0, 1.0);
-    final color = pct >= 1.0
-        ? _T.red
-        : pct >= 0.7
-            ? _T.gold
-            : _T.green;
-    final showUpgrade = !_subInfo.isPremium ||
-        (_subInfo.planKey != null && _subInfo.planKey!.toLowerCase() != 'max');
+  Future<void> _maybeShowOnboarding() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_kOnboardingKey) ?? false) return;
+      try {
+        await _patternsFuture.timeout(const Duration(seconds: 4));
+      } catch (_) {}
+      if (!mounted || _patterns.isEmpty) return;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '$_savedCount of $max scanners used',
-                    style: TextStyle(
-                        color: _T.sub(dark),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500),
-                  ),
-                  if (showUpgrade)
-                    GestureDetector(
-                      onTap: _openPremiumDialog,
-                      child: const Row(children: [
-                        Text('Upgrade',
-                            style: TextStyle(
-                                color: _T.gold,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold)),
-                        SizedBox(width: 2),
-                        Icon(Icons.arrow_forward_rounded,
-                            color: _T.gold, size: 14),
-                      ]),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: pct,
-                  minHeight: 6,
-                  backgroundColor: _T.border(dark).withOpacity(0.5),
-                  valueColor: AlwaysStoppedAnimation(color),
-                ),
-              ),
-            ],
-          ),
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (sheetCtx) => _OnboardingSheet(
+          patterns: _patterns,
+          onPick: (p) async {
+            Navigator.pop(sheetCtx);
+            await prefs.setBool(_kOnboardingKey, true);
+            _applyPattern(p);
+          },
+          onBuildOwn: () async {
+            Navigator.pop(sheetCtx);
+            await prefs.setBool(_kOnboardingKey, true);
+            if (!mounted) return;
+            setState(() {
+              if (_filters.isEmpty) _filters.add(ColumnComparisonFilter());
+            });
+          },
+          onLater: () => Navigator.pop(sheetCtx), // not marked → shows again
         ),
-      ],
-    );
+      );
+    } catch (_) {}
   }
 
-  void _openPremiumDialog() {
-    showDialog(context: context, builder: (_) => const PremiumDialogCust());
+  // ── actions ─────────────────────────────────
+
+  void _markEdited() {
+    _isSaved = false;
+    if (_applied) _stale = true;
   }
 
-  Future<void> _runFilters() async {
-    if (!_hasInput) return;
+  Future<void> _run() async {
+    if (!_hasInput || _loading) return;
     HapticFeedback.lightImpact();
+    FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
       _page = 1;
+      _stale = false;
     });
     try {
-      final stocks = await _service.fetchStocks(
-          searchTerm: _searchTerm,
-          filters: _filters,
-          page: _page,
-          pageSize: _pageSize);
-      final count =
-          await _service.fetchCount(searchTerm: _searchTerm, filters: _filters);
+      final r = await Future.wait([
+        _service.fetchStocks(
+            searchTerm: _searchTerm,
+            filters: _filters,
+            page: 1,
+            pageSize: _pageSize),
+        _service.fetchCount(searchTerm: _searchTerm, filters: _filters),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _stocks = stocks;
-        _total = count;
-        _filtersApplied = true;
+        _stocks = r[0] as List<GeneratedDataModel>;
+        _total = r[1] as int;
+        _applied = true;
       });
-      _snack('$count stocks match your rules', ok: true);
+      _scrollToResults();
     } catch (_) {
-      _snack('Couldn\'t fetch data — please try again', ok: false);
+      sxSnack(context, 'Couldn’t fetch stocks — please try again', ok: false);
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadPage(int p) async {
+  Future<void> _goToPage(int p) async {
     setState(() {
       _page = p;
       _loading = true;
     });
     try {
-      final stocks = await _service.fetchStocks(
+      final s = await _service.fetchStocks(
           searchTerm: _searchTerm,
           filters: _filters,
           page: p,
           pageSize: _pageSize);
-      setState(() => _stocks = stocks);
+      if (!mounted) return;
+      setState(() => _stocks = s);
+      _scrollToResults();
     } catch (_) {
-      _snack('Couldn\'t load this page', ok: false);
+      sxSnack(context, 'Couldn’t load that page', ok: false);
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
-    _scrollCtrl.animateTo(0,
-        duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
-  void _applyPattern(TechnicalPatternModel pattern) {
+  void _scrollToResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _resultsKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOut,
+            alignment: 0.0);
+      }
+    });
+  }
+
+  void _applyPattern(TechnicalPatternModel p) {
     HapticFeedback.selectionClick();
     setState(() {
-      _activePatternKey = pattern.key;
-      // FIX: copy the list so editing a rule doesn't mutate the pattern.
-      _filters = pattern.filters
+      _activePatternKey = p.key;
+      _filters = p.filters
           .map((f) => ColumnComparisonFilter.fromJson(f.toJson()))
           .toList();
-      // FIX: a pattern is not a loaded saved scanner → clear id so the
-      // Save button correctly shows "Save" instead of "Update".
-      _loadedScannerId = null;
-      _loadedScannerName = null;
-      _loadedScannerDescription = null;
-      _loadedScannerCreatedAt = null;
+      _loadedId = null;
+      _loadedName = null;
+      _loadedDesc = null;
+      _loadedCreatedAt = null;
       _isSaved = false;
     });
-    _runFilters();
+    _run();
   }
 
   void _clearAll() {
+    FocusScope.of(context).unfocus();
     setState(() {
       _filters = [];
       _searchTerm = '';
       _searchCtrl.clear();
       _activePatternKey = null;
-      _loadedScannerName = null;
-      _loadedScannerId = null;
-      _loadedScannerDescription = null;
-      _loadedScannerCreatedAt = null;
+      _loadedName = null;
+      _loadedId = null;
+      _loadedDesc = null;
+      _loadedCreatedAt = null;
       _stocks = [];
       _total = 0;
-      _filtersApplied = false;
+      _applied = false;
+      _stale = false;
       _page = 1;
       _isSaved = false;
     });
-  }
-
-  Future<void> _saveScanner() async {
-    if (!_hasInput) {
-      _snack('Add a complete rule or a search term first', ok: false);
-      return;
-    }
-
-    if (_loadedScannerId != null && _loadedScannerName != null) {
-      final updated = SavedScanner(
-        id: _loadedScannerId!,
-        name: _loadedScannerName!,
-        patternKey: _activePatternKey,
-        filters: List.from(_filters),
-        searchTerm: _searchTerm,
-        description: _loadedScannerDescription,
-        createdAt: _loadedScannerCreatedAt!,
-      );
-      final error = await _fbService.updateScannerFull(updated);
-      if (error != null) {
-        _snack(error, ok: false);
-      } else {
-        setState(() => _isSaved = true);
-        _snack('Scanner updated!', ok: true);
-      }
-      return;
-    }
-
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (_) => _SaveScannerDialog(dark: _isDark),
-    );
-    if (result == null) return;
-    final scanner = SavedScanner(
-      id: '',
-      name: result['name']!,
-      description: result['desc'],
-      patternKey: _activePatternKey,
-      filters: List.from(_filters),
-      searchTerm: _searchTerm,
-      createdAt: DateTime.now(),
-    );
-    final error = await _fbService.saveScanner(scanner);
-    if (error != null) {
-      if (error.isLimitReached) {
-        await showDialog(
-            context: context, builder: (_) => const PremiumDialogCust());
-      } else {
-        _snack(error.message ?? 'Failed to save', ok: false);
-      }
-    } else {
-      setState(() => _isSaved = true);
-      _snack('Scanner saved — find it under “Saved”', ok: true);
-    }
   }
 
   void _loadScanner(SavedScanner s) {
     setState(() {
       _searchTerm = s.searchTerm;
       _searchCtrl.text = s.searchTerm;
-      _filters = List.from(s.filters);
+      _filters = s.filters
+          .map((f) => ColumnComparisonFilter.fromJson(f.toJson()))
+          .toList();
       _activePatternKey = s.patternKey;
-      _loadedScannerName = s.name;
-      _loadedScannerId = s.id;
-      _loadedScannerDescription = s.description;
-      _loadedScannerCreatedAt = s.createdAt;
+      _loadedName = s.name;
+      _loadedId = s.id;
+      _loadedDesc = s.description;
+      _loadedCreatedAt = s.createdAt;
       _isSaved = true;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runFilters());
+    _run();
   }
 
-  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
+  void _addQuickRule(ColumnComparisonFilter f) {
+    HapticFeedback.selectionClick();
+    if (_filters.any((x) => x.sameAs(f))) {
+      sxSnack(context, 'That rule is already added', ok: false);
+      return;
+    }
+    setState(() {
+      _filters.removeWhere((x) => x.isEmpty);
+      _filters.add(ColumnComparisonFilter.fromJson(f.toJson()));
+      _markEdited();
+    });
+  }
 
-  void _snack(String msg, {required bool ok}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Row(children: [
-        Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-            color: ok ? _T.green : _T.red, size: 16),
-        const SizedBox(width: 8),
-        Expanded(
-            child: Text(msg,
-                style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFFF2F3FF),
-                    fontWeight: FontWeight.w500))),
-      ]),
-      backgroundColor: _T.darkChip,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 80),
-      duration: const Duration(seconds: 3),
+  void _addBlankRule() {
+    if (_filters.any((x) => !x.isComplete)) {
+      sxSnack(context, 'Finish the open rule first', ok: false);
+      return;
+    }
+    setState(() {
+      _filters.add(ColumnComparisonFilter());
+      _markEdited();
+    });
+  }
+
+  void _pickValue(int i, bool left) {
+    final f = _filters[i];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ValueSheet(
+        title: left ? 'What do you want to check?' : 'Compare it with…',
+        subtitle: left
+            ? 'Choose a number that exists for every stock'
+            : 'Another value, or type your own number',
+        current: left ? f.indicatorL : f.indicatorR,
+        allowNumber: !left,
+        onSelect: (v) => setState(() {
+          _filters[i] = ColumnComparisonFilter(
+            indicatorL: left ? v : f.indicatorL,
+            operator: f.operator,
+            indicatorR: left ? f.indicatorR : v,
+          );
+          _markEdited();
+        }),
+      ),
+    );
+  }
+
+  void _pickOp(int i) {
+    final f = _filters[i];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _OperatorSheet(
+        current: f.operator,
+        onSelect: (v) => setState(() {
+          _filters[i] = ColumnComparisonFilter(
+              indicatorL: f.indicatorL, operator: v, indicatorR: f.indicatorR);
+          _markEdited();
+        }),
+      ),
+    );
+  }
+
+  Future<void> _openAll() async {
+    final picked = await Navigator.push<TechnicalPatternModel>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => AllScannersPage(
+              patterns: _patterns, activeKey: _activePatternKey)),
+    );
+    if (picked != null) _applyPattern(picked);
+  }
+
+  Future<void> _openSaved() async {
+    final picked = await Navigator.push<SavedScanner>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => const SavedScannersPage(pickMode: true)),
+    );
+    _refreshUsage();
+    if (picked != null) _loadScanner(picked);
+  }
+
+  /// FIX: open the detail page directly with the exact stock name it expects,
+  /// instead of building a '/stocks/<NSE:XYZ-EQ>' route string.
+  void _openStock(GeneratedDataModel s) {
+    HapticFeedback.selectionClick();
+    Get.to(() => StockDetailPage(stockname: s.stckname),
+        preventDuplicates: false);
+  }
+
+  Future<void> _save() async {
+    if (!_hasInput) {
+      sxSnack(context, 'Add a rule or a name to search first', ok: false);
+      return;
+    }
+    final clean = _filters.where((f) => f.isComplete).map((f) => f).toList();
+
+    // update existing
+    if (_loadedId != null && _loadedName != null) {
+      final err = await _fb.updateScannerFull(SavedScanner(
+        id: _loadedId!,
+        name: _loadedName!,
+        description: _loadedDesc,
+        patternKey: _activePatternKey,
+        filters: clean,
+        searchTerm: _searchTerm,
+        createdAt: _loadedCreatedAt ?? DateTime.now(),
+      ));
+      if (!mounted) return;
+      if (err != null) {
+        sxSnack(context, err, ok: false);
+      } else {
+        setState(() => _isSaved = true);
+        sxSnack(context, 'Scanner updated');
+      }
+      return;
+    }
+
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => const ScannerNameDialog(
+        title: 'Save this scanner',
+        subtitle: 'Give it a name so you can run it again anytime.',
+      ),
+    );
+    if (result == null || !mounted) return;
+    final err = await _fb.saveScanner(SavedScanner(
+      id: '',
+      name: result['name']!,
+      description: (result['desc'] ?? '').isEmpty ? null : result['desc'],
+      patternKey: _activePatternKey,
+      filters: clean,
+      searchTerm: _searchTerm,
+      createdAt: DateTime.now(),
     ));
+    if (!mounted) return;
+    if (err != null) {
+      if (err.isLimitReached) {
+        showDialog(context: context, builder: (_) => const PremiumDialogCust());
+      } else {
+        sxSnack(context, err.message ?? 'Couldn’t save', ok: false);
+      }
+    } else {
+      setState(() => _isSaved = true);
+      _refreshUsage();
+      sxSnack(context, 'Saved — find it under “Saved”');
+    }
   }
+
+  // ── build ───────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final dark = _isDark;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final keyboardOpen = bottomInset > 0;
+    final c = Sx.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: c.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: _T.bg(dark),
-        body: Stack(
-          children: [
-            CustomScrollView(
-              controller: _scrollCtrl,
-              slivers: [
-                _appBar(dark),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    child: Column(children: [
-                      _buildUsageBanner(dark),
-                      const SizedBox(height: 12),
-                      if (_loadedScannerName != null) ...[
-                        _LoadedScannerBanner(
-                            name: _loadedScannerName!,
-                            dark: dark,
-                            onClear: _clearAll),
-                        const SizedBox(height: 10),
-                      ],
-                      _SearchField(
-                          ctrl: _searchCtrl,
-                          dark: dark,
-                          onChanged: (v) => setState(() {
-                                _searchTerm = v;
-                                _loadedScannerName = null;
-                                _loadedScannerId = null;
-                                _isSaved = false;
-                              }),
-                          onClear: _clearAll),
-                      const SizedBox(height: 12),
-                      _filtersCard(dark),
-                      const SizedBox(height: 12),
-                      _patternsCard(dark),
-                      if (_filtersApplied && !_loading) ...[
-                        const SizedBox(height: 12),
-                        Text('$_total stocks match your rules',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: _T.sub(dark),
-                                fontWeight: FontWeight.w500)),
-                      ],
-                      // room so the sticky bar doesn't cover content
-                      const SizedBox(height: 20),
-                    ]),
-                  ),
+        backgroundColor: c.bg,
+        bottomNavigationBar: _actionBar(c),
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: CustomScrollView(
+            controller: _scrollCtrl,
+            slivers: [
+              _appBar(c),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_loadedName != null) ...[
+                          _loadedBanner(c),
+                          const SizedBox(height: 16),
+                        ] else if (!_applied && _filters.isEmpty) ...[
+                          Text(
+                              'Find stocks that match what you’re looking for. Start from a ready-made idea, or write your own rules.',
+                              style: TextStyle(
+                                  fontSize: 13.5, height: 1.45, color: c.sub)),
+                          const SizedBox(height: 18),
+                        ],
+                        _ideasSection(c),
+                        const SizedBox(height: 26),
+                        _rulesSection(c),
+                        const SizedBox(height: 26),
+                        if (_applied || _loading) _resultsHeader(c),
+                      ]),
                 ),
-                _resultsList(dark),
-                if (_total > _pageSize)
-                  SliverToBoxAdapter(child: _pagination(dark)),
-                const SliverToBoxAdapter(child: SizedBox(height: 40)),
-              ],
-            ),
-
-            // ── Sticky Run & Save bar ──
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              left: 0,
-              right: 0,
-              bottom: keyboardOpen ? -160 : 0,
-              child: _StickyActionBar(
-                dark: dark,
-                hasInput: _hasInput,
-                completeRules: _filters.where((f) => f.isComplete).length,
-                loading: _loading,
-                isSaved: _isSaved,
-                isLoaded: _loadedScannerId != null,
-                onRun: _runFilters,
-                onSave: _saveScanner,
               ),
-            ),
-          ],
+              _resultsList(c),
+              if (_applied && _total > _pageSize)
+                SliverToBoxAdapter(child: _pager(c)),
+              const SliverToBoxAdapter(child: SizedBox(height: 40)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  SliverAppBar _appBar(bool dark) {
-    final canPop = Navigator.of(context).canPop();
+  SliverAppBar _appBar(Sx c) {
     return SliverAppBar(
       pinned: true,
-      backgroundColor: _T.surface(dark),
+      backgroundColor: c.bg,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      toolbarHeight: 56,
-      automaticallyImplyLeading: false,
-      flexibleSpace: Container(
-        decoration: BoxDecoration(
-            color: _T.surface(dark),
-            border: Border(bottom: BorderSide(color: _T.border(dark)))),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        alignment: Alignment.bottomCenter,
-        child: SizedBox(
-          height: 56,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            if (canPop) ...[
-              GestureDetector(
-                onTap: () => Get.back(),
-                child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                        color: _T.surface2(dark),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: _T.border(dark))),
-                    child: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 14, color: _T.text(dark))),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Screener Pro',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: _T.text(dark),
-                            letterSpacing: -0.3)),
-                    if (_filtersApplied && _total > 0)
-                      Text('$_total results',
-                          style: TextStyle(fontSize: 11, color: _T.sub(dark))),
-                  ]),
-            ),
-            GestureDetector(
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const _SavedScannersPageBridge())),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(
-                  color: _T.accent.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _T.accent.withOpacity(0.3)),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.bookmark_rounded, size: 14, color: _T.accent),
-                  const SizedBox(width: 5),
-                  Text('Saved',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: _T.accent)),
-                ]),
-              ),
-            ),
-            if (_filtersApplied || _filters.isNotEmpty)
-              GestureDetector(
-                onTap: _clearAll,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                      color: _T.red.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: _T.red.withOpacity(0.2))),
-                  child: Text('Clear',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _T.red)),
-                ),
-              ),
-          ]),
+      scrolledUnderElevation: 0,
+      iconTheme: IconThemeData(color: c.text),
+      titleSpacing: 0,
+      title: Text('Stock Screener',
+          style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.4,
+              color: c.text)),
+      actions: [
+        if (_filters.isNotEmpty || _applied || _searchTerm.isNotEmpty)
+          TextButton(
+              onPressed: _clearAll,
+              child: Text('Reset',
+                  style: TextStyle(
+                      color: c.sub,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700))),
+        Padding(
+          padding: const EdgeInsets.only(right: 12, left: 2),
+          child: SxButton(
+            label: _savedCount > 0 ? 'Saved · $_savedCount' : 'Saved',
+            icon: Icons.bookmark_border_rounded,
+            kind: SxBtnKind.secondary,
+            height: 38,
+            fill: false,
+            onTap: _openSaved,
+          ),
         ),
-      ),
+      ],
     );
   }
 
-  Widget _filtersCard(bool dark) {
-    final cnt = _filters.where((f) => f.isComplete).length;
-    return _Card(
-        dark: dark,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            // Container(
-            //     width: 26,
-            //     height: 26,
-            //     decoration: BoxDecoration(
-            //         gradient: _T.brandGradient,
-            //         borderRadius: BorderRadius.circular(8)),
-            //     child: const Icon(Icons.tune_rounded,
-            //         size: 13, color: Colors.white)),
-            const SizedBox(width: 8),
-            Text('Your Rules',
+  Widget _loadedBanner(Sx c) {
+    return SxCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      color: c.accent.withOpacity(0.08),
+      borderColor: c.accent.withOpacity(0.35),
+      radius: 14,
+      child: Row(children: [
+        Icon(Icons.bookmark_rounded, size: 18, color: c.accent),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text.rich(TextSpan(children: [
+            TextSpan(
+                text: 'Saved scanner: ',
+                style: TextStyle(fontSize: 13, color: c.sub)),
+            TextSpan(
+                text: _loadedName,
                 style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: _T.text(dark))),
-            const SizedBox(width: 6),
-            if (cnt > 0)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                    color: _T.accent.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(20)),
-                child: Text('$cnt active',
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: _T.accent,
-                        fontWeight: FontWeight.w600)),
-              ),
-          ]),
-          const SizedBox(height: 4),
-          Text('Each rule compares two numbers — stocks must pass them all.',
-              style: TextStyle(fontSize: 11, color: _T.sub(dark))),
-          const SizedBox(height: 10),
-          if (_filters.isEmpty)
-            Center(
-                child: Column(children: [
-              Icon(Icons.filter_list_off_rounded,
-                  size: 28, color: _T.sub(dark)),
-              const SizedBox(height: 6),
-              Text('No rules yet — add your first one',
-                  style: TextStyle(color: _T.sub(dark), fontSize: 12)),
-              const SizedBox(height: 10),
-              GestureDetector(
-                onTap: () => setState(() {
-                  _filters.add(ColumnComparisonFilter());
-                  _isSaved = false;
-                }),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                      gradient: _T.brandGradient,
-                      borderRadius: BorderRadius.circular(10)),
-                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.add_rounded, size: 14, color: Colors.white),
-                    SizedBox(width: 5),
-                    Text('Add a Rule',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700)),
-                  ]),
-                ),
-              ),
-            ]))
-          else ...[
-            for (int i = 0; i < _filters.length; i++)
-              FilterRow(
-                  key: ValueKey(i),
-                  filter: _filters[i],
-                  index: i,
-                  onChange: (u) => setState(() {
-                        _filters[i] = u;
-                        _isSaved = false;
-                      }),
-                  onRemove: () => setState(() {
-                        _filters.removeAt(i);
-                        _isSaved = false;
-                      })),
-            const SizedBox(height: 4),
-            GestureDetector(
-              onTap: () => setState(() {
-                _filters.add(ColumnComparisonFilter());
-                _isSaved = false;
-              }),
-              child: Row(children: [
-                Icon(Icons.add_circle_outline_rounded,
-                    size: 14, color: _T.accent),
-                const SizedBox(width: 5),
-                Text('Add another rule',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: _T.accent,
-                        fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ],
-        ]));
-  }
-
-  /// Horizontal strip of ready-made scanner cards + "See all" sheet.
-  Widget _patternsCard(bool dark) {
-    return _Card(
-      dark: dark,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text('Ready-Made Scanners',
-              style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                  color: _T.text(dark))),
-          const Spacer(),
-          if (_patternsState == _LoadState.loading)
-            SizedBox(
-                width: 14,
-                height: 14,
-                child:
-                    CircularProgressIndicator(color: _T.accent, strokeWidth: 2))
-          else if (_patternsState == _LoadState.error)
-            GestureDetector(
-                onTap: _loadPatterns,
-                child: Text('Retry',
-                    style: TextStyle(
-                        color: _T.accent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600)))
-          else
-            GestureDetector(
-              onTap: () => _openAllPatternsSheet(dark),
-              child: Row(children: [
-                Text('See all',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: _T.accent,
-                        fontWeight: FontWeight.w700)),
-                const SizedBox(width: 2),
-                Icon(Icons.arrow_forward_rounded, size: 13, color: _T.accent),
-              ]),
-            ),
-        ]),
-        const SizedBox(height: 4),
-        Text('Tap one to run it instantly — or tweak it after.',
-            style: TextStyle(fontSize: 11, color: _T.sub(dark))),
-        const SizedBox(height: 10),
-        if (_patternsState == _LoadState.loading)
-          SizedBox(
-            height: 126,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: 3,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, __) => Container(
-                width: 158,
-                decoration: BoxDecoration(
-                    color: _T.surface2(dark),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: _T.border(dark))),
-              ),
-            ),
-          )
-        else if (_patternsState == _LoadState.error)
-          Text('Couldn\'t load the ready-made list',
-              style: TextStyle(color: _T.sub(dark), fontSize: 13))
-        else if (_patterns.isEmpty)
-          Text('Nothing available right now',
-              style: TextStyle(color: _T.sub(dark), fontSize: 13))
-        else
-          SizedBox(
-            height: 126,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _patterns.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final p = _patterns[i];
-                return _ScannerChip(
-                  pattern: p,
-                  isActive: _activePatternKey == p.key,
-                  dark: dark,
-                  onTap: () => _applyPattern(p),
-                );
-              },
-            ),
+                    fontSize: 13, fontWeight: FontWeight.w800, color: c.text)),
+          ])),
+        ),
+        GestureDetector(
+          onTap: _clearAll,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(Icons.close_rounded, size: 18, color: c.sub),
           ),
+        ),
       ]),
     );
   }
 
-  void _openAllPatternsSheet(bool dark) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AllPatternsPage(
-          patterns: _patterns,
-          activePatternKey: _activePatternKey,
-          onSelect: _applyPattern,
-          dark: dark,
+  // Section 1 ─ ready-made ideas
+  Widget _ideasSection(Sx c) {
+    Widget body;
+    if (_patternsState == _LoadState.loading) {
+      body = SizedBox(
+        height: 176,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: 3,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (_, __) => Container(
+              width: 206,
+              decoration: BoxDecoration(
+                  color: c.surface2, borderRadius: BorderRadius.circular(16))),
         ),
+      );
+    } else if (_patternsState == _LoadState.error) {
+      body = SxCard(
+        child: Row(children: [
+          Expanded(
+              child: Text('Couldn’t load the ready-made list.',
+                  style: TextStyle(fontSize: 13, color: c.sub))),
+          TextButton(
+              onPressed: () => _loadPatterns(retry: true),
+              child: Text('Retry',
+                  style:
+                      TextStyle(color: c.accent, fontWeight: FontWeight.w800))),
+        ]),
+      );
+    } else if (_patterns.isEmpty) {
+      body = Text('No ready-made scanners right now — build your own below.',
+          style: TextStyle(fontSize: 13, color: c.sub));
+    } else {
+      body = SizedBox(
+        height: 176,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: _patterns.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (_, i) => _IdeaCard(
+            pattern: _patterns[i],
+            active: _activePatternKey == _patterns[i].key,
+            onTap: () => _applyPattern(_patterns[i]),
+          ),
+        ),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _SectionHeader(
+        step: '1',
+        title: 'Start from an idea',
+        subtitle: 'Tap one to run it instantly. You can tweak it after.',
+        trailing: _patterns.isEmpty
+            ? null
+            : TextButton(
+                onPressed: _openAll,
+                child: Text('See all',
+                    style: TextStyle(
+                        color: c.accent,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800))),
       ),
-    );
+      const SizedBox(height: 12),
+      body,
+    ]);
   }
 
-  Widget _resultsList(bool dark) {
+  // Section 2 ─ rules
+  Widget _rulesSection(Sx c) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _SectionHeader(
+        step: '2',
+        title: 'Your rules',
+        subtitle: 'A stock must pass every rule to appear.',
+        trailing: _readyRules > 0
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                    color: c.accent.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20)),
+                child: Text('$_readyRules ready',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: c.accent)),
+              )
+            : null,
+      ),
+      const SizedBox(height: 12),
+      if (_filters.isEmpty)
+        SxCard(
+          color: c.surface2,
+          child: Column(children: [
+            Text('No rules yet',
+                style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: c.text)),
+            const SizedBox(height: 4),
+            Text('Add a quick rule below, or write your own.',
+                style: TextStyle(fontSize: 12.5, color: c.sub)),
+          ]),
+        )
+      else
+        for (var i = 0; i < _filters.length; i++)
+          _RuleCard(
+            key: ObjectKey(_filters[i]),
+            filter: _filters[i],
+            index: i,
+            onPickLeft: () => _pickValue(i, true),
+            onPickOp: () => _pickOp(i),
+            onPickRight: () => _pickValue(i, false),
+            onRemove: () => setState(() {
+              _filters.removeAt(i);
+              _markEdited();
+            }),
+          ),
+      const SizedBox(height: 10),
+      Text('QUICK ADD',
+          style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+              color: c.sub)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final q in _quickRules)
+          GestureDetector(
+            onTap: () => _addQuickRule(q.filter),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: c.border)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.add_rounded, size: 15, color: c.accent),
+                const SizedBox(width: 4),
+                Text(q.title,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.text)),
+              ]),
+            ),
+          ),
+      ]),
+      const SizedBox(height: 14),
+      SxButton(
+          label: 'Write my own rule',
+          icon: Icons.edit_outlined,
+          kind: SxBtnKind.secondary,
+          height: 46,
+          onTap: _addBlankRule),
+      const SizedBox(height: 18),
+      Text('COMPANY NAME (OPTIONAL)',
+          style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+              color: c.sub)),
+      const SizedBox(height: 8),
+      SxField(
+        ctrl: _searchCtrl,
+        hint: 'Only show names containing… e.g. “bank”',
+        onChanged: (v) => setState(() {
+          _searchTerm = v;
+          _loadedName = null;
+          _loadedId = null;
+          _markEdited();
+        }),
+      ),
+    ]);
+  }
+
+  Widget _resultsHeader(Sx c) {
+    return Column(
+        key: _resultsKey,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionHeader(
+            step: '3',
+            title: _loading
+                ? 'Searching…'
+                : _total == 0
+                    ? 'No matches'
+                    : '$_total stock${_total == 1 ? '' : 's'} found',
+            subtitle: 'Biggest gainers today first',
+          ),
+          if (_stale && !_loading) ...[
+            const SizedBox(height: 10),
+            SxCard(
+              radius: 12,
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+              color: c.caution.withOpacity(0.10),
+              borderColor: c.caution.withOpacity(0.4),
+              child: Row(children: [
+                Expanded(
+                    child: Text('Your rules changed since this list was made.',
+                        style: TextStyle(fontSize: 12.5, color: c.text))),
+                TextButton(
+                    onPressed: _run,
+                    child: Text('Refresh',
+                        style: TextStyle(
+                            color: c.accent, fontWeight: FontWeight.w800))),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 12),
+        ]);
+  }
+
+  Widget _resultsList(Sx c) {
     if (_loading) {
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-          (_, i) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _SkeletonCard(dark: dark)),
-          childCount: 6,
-        )),
+          delegate: SliverChildBuilderDelegate(
+            (_, __) => const Padding(
+                padding: EdgeInsets.only(bottom: 12), child: _Skeleton()),
+            childCount: 4,
+          ),
+        ),
       );
     }
     if (_stocks.isNotEmpty) {
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-          (_, i) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: StockCard(
-              stock: _stocks[i],
-              onTap: () => _showSheet(_stocks[i]),
-              onViewDetails: () =>
-                  Get.toNamed('/stocks/${_stocks[i].stckname}'),
+          delegate: SliverChildBuilderDelegate(
+            (_, i) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _StockTile(
+                  stock: _stocks[i], onOpen: () => _openStock(_stocks[i])),
             ),
+            childCount: _stocks.length,
           ),
-          childCount: _stocks.length,
-        )),
+        ),
+      );
+    }
+    if (_applied) {
+      return SliverToBoxAdapter(
+        child: SxEmpty(
+          icon: Icons.inbox_outlined,
+          title: 'No stocks pass all your rules',
+          subtitle:
+              'Every rule has to be true at the same time, so more rules means fewer matches. Try removing one, or loosen a number (RSI below 40 instead of 35).',
+          action: _filters.isEmpty
+              ? null
+              : SxButton(
+                  label: 'Remove last rule',
+                  kind: SxBtnKind.secondary,
+                  height: 42,
+                  fill: false,
+                  onTap: () {
+                    setState(() {
+                      _filters.removeLast();
+                      _markEdited();
+                    });
+                    _run();
+                  }),
+        ),
       );
     }
     return SliverToBoxAdapter(
-        child: _EmptyState(
-      dark: dark,
-      icon: _filtersApplied ? Icons.inbox_rounded : Icons.manage_search_rounded,
-      title: _filtersApplied
-          ? 'No stocks matched your rules'
-          : 'Ready when you are',
-      subtitle: _filtersApplied
-          ? 'Try loosening a rule — e.g. RSI below 40 instead of 35'
-          : 'Pick a ready-made scanner above, or add your own rules and tap “Run Screener”',
-    ));
+      child: SxEmpty(
+        icon: Icons.manage_search_rounded,
+        title: 'Ready when you are',
+        subtitle:
+            'Pick an idea above or add a rule, then tap “Find stocks”. Matching stocks will show up here.',
+      ),
+    );
   }
 
-  Widget _pagination(bool dark) {
-    final totalPages = (_total / _pageSize).ceil();
+  Widget _pager(Sx c) {
+    final pages = (_total / _pageSize).ceil();
+    Widget btn(IconData i, bool on, VoidCallback f) => Opacity(
+          opacity: on ? 1 : 0.35,
+          child: SizedBox(
+              width: 46,
+              child: SxButton(
+                  label: '',
+                  icon: i,
+                  kind: SxBtnKind.secondary,
+                  height: 42,
+                  onTap: on ? f : null)),
+        );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _PageBtn(
-            icon: Icons.arrow_back_ios_new_rounded,
-            enabled: _page > 1 && !_loading,
-            dark: dark,
-            onTap: () => _loadPage(_page - 1)),
+        btn(Icons.chevron_left_rounded, _page > 1 && !_loading,
+            () => _goToPage(_page - 1)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Text('Page $_page of $totalPages',
+          child: Text('Page $_page of $pages',
               style: TextStyle(
-                  fontSize: 13,
-                  color: _T.sub(dark),
-                  fontWeight: FontWeight.w500)),
+                  fontSize: 13, fontWeight: FontWeight.w600, color: c.sub)),
         ),
-        _PageBtn(
-            icon: Icons.arrow_forward_ios_rounded,
-            enabled: _page * _pageSize < _total && !_loading,
-            dark: dark,
-            onTap: () => _loadPage(_page + 1)),
+        btn(Icons.chevron_right_rounded, _page < pages && !_loading,
+            () => _goToPage(_page + 1)),
       ]),
     );
   }
 
-  void _showSheet(GeneratedDataModel s) {
-    final dark = _isDark;
-    showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => _DetailSheet(stock: s, dark: dark));
-  }
-}
-
-// ─────────────────────────────────────────────
-// STICKY ACTION BAR (Run + Save)
-// ─────────────────────────────────────────────
-
-class _StickyActionBar extends StatelessWidget {
-  final bool dark;
-  final bool hasInput;
-  final int completeRules;
-  final bool loading;
-  final bool isSaved;
-  final bool isLoaded;
-  final VoidCallback onRun;
-  final VoidCallback onSave;
-
-  const _StickyActionBar({
-    required this.dark,
-    required this.hasInput,
-    required this.completeRules,
-    required this.loading,
-    required this.isSaved,
-    required this.isLoaded,
-    required this.onRun,
-    required this.onSave,
-  });
-
-  String get _runLabel {
-    if (completeRules == 0 && !hasInput) return 'Add a rule to start';
-    final n = completeRules;
-    return 'Run Screener${n > 0 ? ' · $n rule${n == 1 ? '' : 's'}' : ''}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = hasInput && !loading;
+  Widget _actionBar(Sx c) {
+    final n = _readyRules;
+    final label = !_hasInput
+        ? 'Add a rule to begin'
+        : n > 0
+            ? 'Find stocks · $n rule${n == 1 ? '' : 's'}'
+            : 'Find stocks';
+    final saveLabel = _isSaved
+        ? 'Saved'
+        : _loadedId != null
+            ? 'Update'
+            : 'Save';
     return Container(
       decoration: BoxDecoration(
-        color: _T.surface(dark),
-        border: Border(top: BorderSide(color: _T.border(dark))),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(dark ? 0.35 : 0.08),
-              blurRadius: 18,
-              offset: const Offset(0, -4)),
-        ],
-      ),
+          color: c.surface, border: Border(top: BorderSide(color: c.border))),
       padding: EdgeInsets.fromLTRB(
-          14, 10, 14, 10 + MediaQuery.of(context).padding.bottom),
+          16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
       child: Row(children: [
         Expanded(
-          child: GestureDetector(
-            onTap: enabled ? onRun : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              height: 54,
-              decoration: BoxDecoration(
-                gradient: enabled
-                    ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color(0xFF3D7BFF),
-                          Color(0xFF2F5BFF),
-                          Color(0xFF1F8FFF)
-                        ],
-                        stops: [0.0, 0.5, 1.0],
-                      )
-                    : null,
-                color: enabled ? null : _T.surface2(dark),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: enabled
-                      ? Colors.white.withOpacity(0.18) // subtle glass edge
-                      : _T.border(dark),
-                ),
-                boxShadow: enabled
-                    ? [
-                        // soft colored glow
-                        BoxShadow(
-                            color: _T.accent.withOpacity(0.35),
-                            blurRadius: 20,
-                            spreadRadius: -2,
-                            offset: const Offset(0, 8)),
-                        // tight contact shadow
-                        BoxShadow(
-                            color: Colors.black.withOpacity(dark ? 0.35 : 0.10),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2)),
-                      ]
-                    : [],
-              ),
-              child: loading
-                  ? const Center(
-                      child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white)))
-                  : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: enabled
-                              ? Colors.white.withOpacity(0.18)
-                              : _T.border(dark),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(Icons.play_arrow_rounded,
-                            color: enabled ? Colors.white : _T.sub(dark),
-                            size: 18),
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
-                          _runLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: enabled ? Colors.white : _T.sub(dark),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            letterSpacing: 0.1,
-                          ),
-                        ),
-                      ),
-                    ]),
-            ),
+          child: SxButton(
+            label: label,
+            icon: Icons.search_rounded,
+            busy: _loading,
+            onTap: _hasInput ? _run : null,
           ),
         ),
-        if (hasInput) ...[
+        if (_hasInput) ...[
           const SizedBox(width: 10),
-          GestureDetector(
-            onTap: isSaved ? null : onSave,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: 92,
-              height: 54,
-              decoration: BoxDecoration(
-                color: isSaved ? _T.green.withOpacity(0.10) : _T.surface2(dark),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                    color: isSaved
-                        ? _T.green.withOpacity(0.45)
-                        : _T.accent.withOpacity(0.35)),
-              ),
-              child:
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(
-                  isSaved
-                      ? Icons.bookmark_rounded
-                      : isLoaded
-                          ? Icons.save_rounded
-                          : Icons.bookmark_add_outlined,
-                  color: isSaved ? _T.green : _T.accent,
-                  size: 18,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  isSaved
-                      ? 'Saved'
-                      : isLoaded
-                          ? 'Update'
-                          : 'Save',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: isSaved ? _T.green : _T.accent,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2),
-                ),
-              ]),
+          SizedBox(
+            width: 104,
+            child: SxButton(
+              label: saveLabel,
+              icon: _isSaved
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_add_outlined,
+              kind: SxBtnKind.secondary,
+              onTap: _isSaved ? null : _save,
             ),
           ),
         ],
@@ -3601,1281 +3078,3 @@ class _StickyActionBar extends StatelessWidget {
     );
   }
 }
-
-// ─────────────────────────────────────────────
-// SAVED SCANNERS PAGE (opened from the screener)
-// ─────────────────────────────────────────────
-
-class _SavedScannersPageBridge extends StatefulWidget {
-  const _SavedScannersPageBridge();
-
-  @override
-  State<_SavedScannersPageBridge> createState() =>
-      _SavedScannersPageBridgeState();
-}
-
-class _SavedScannersPageBridgeState extends State<_SavedScannersPageBridge> {
-  final _svc = ScannerFirebaseService();
-  final _subsService = SubscriptionService();
-
-  List<SavedScanner> _scanners = [];
-  bool _loading = true;
-  String? _error;
-  SubscriptionInfo _subInfo = SubscriptionInfo.free;
-
-  bool get _isSubscribed => _subInfo.isPremium;
-
-  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final results = await Future.wait([
-        _svc.fetchScanners(),
-        _subsService.fetchSubscriptionInfo(),
-      ]);
-      _scanners = results[0] as List<SavedScanner>;
-      _subInfo = results[1] as SubscriptionInfo;
-    } catch (e) {
-      _error = e.toString();
-    } finally {
-      setState(() => _loading = false);
-    }
-  }
-
-  Widget _buildUsageBanner(bool dark) {
-    final used = _scanners.length;
-    final max = _subInfo.limit;
-    final pct = (used / max).clamp(0.0, 1.0);
-    final color = pct >= 1.0
-        ? _T.red
-        : pct >= 0.7
-            ? _T.gold
-            : _T.green;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '$used of $max scanners used',
-                      style: TextStyle(
-                        color: _T.sub(dark),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    if (!_isSubscribed)
-                      GestureDetector(
-                        onTap: () => showDialog(
-                            context: context,
-                            builder: (_) => const PremiumDialogCust()),
-                        child: const Row(
-                          children: [
-                            Text(
-                              'Upgrade',
-                              style: TextStyle(
-                                color: _T.gold,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            SizedBox(width: 2),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              color: _T.gold,
-                              size: 14,
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: pct,
-                    minHeight: 6,
-                    backgroundColor: _T.border(dark).withOpacity(0.5),
-                    valueColor: AlwaysStoppedAnimation(color),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _delete(SavedScanner s) async {
-    final dark = _isDark;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: _T.surface(dark),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text('Delete this scanner?',
-            style:
-                TextStyle(color: _T.text(dark), fontWeight: FontWeight.w700)),
-        content: Text('“${s.name}” will be gone for good.',
-            style: TextStyle(color: _T.sub(dark), fontSize: 13)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text('Keep it', style: TextStyle(color: _T.sub(dark)))),
-          TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('Delete',
-                  style:
-                      TextStyle(color: _T.red, fontWeight: FontWeight.w700))),
-        ],
-      ),
-    );
-    if (confirm == true) {
-      await _svc.deleteScanner(s.id);
-      _snack('Scanner deleted', ok: false);
-      await _load();
-    }
-  }
-
-  Future<void> _edit(SavedScanner s) async {
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (_) => _EditScannerDialog(scanner: s, dark: _isDark),
-    );
-    if (result == null) return;
-    final error = await _svc.updateScanner(
-        s.id, result['name']!, result['desc']!.isEmpty ? null : result['desc']);
-    if (error != null) {
-      _snack(error, ok: false);
-    } else {
-      _snack('Renamed successfully', ok: true);
-      await _load();
-    }
-  }
-
-  void _runScanner(SavedScanner s) {
-    if (_scanners.length >= _subInfo.limit) {
-      showDialog(context: context, builder: (_) => const PremiumDialogCust());
-      return;
-    }
-    Navigator.pop(context);
-    Get.toNamed('/screenerpro', arguments: s);
-  }
-
-  void _snack(String msg, {required bool ok}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Row(children: [
-        Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-            color: ok ? _T.green : _T.red, size: 16),
-        const SizedBox(width: 8),
-        Expanded(
-            child: Text(msg,
-                style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFFF2F3FF),
-                    fontWeight: FontWeight.w500))),
-      ]),
-      backgroundColor: _T.darkChip,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      margin: const EdgeInsets.all(12),
-      duration: const Duration(seconds: 3),
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = _isDark;
-    return Scaffold(
-      backgroundColor: _T.bg(dark),
-      floatingActionButton: _scanners.isEmpty
-          ? null
-          : MagicalAIButton(
-              label: "New Screener",
-              onPressed: () {
-                Navigator.pop(context);
-                Get.toNamed('/screenerpro', preventDuplicates: false);
-              }),
-      appBar: AppBar(
-        backgroundColor: _T.surface(dark),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-              margin: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                  color: _T.surface2(dark),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _T.border(dark))),
-              child: Icon(Icons.arrow_back_ios_new_rounded,
-                  size: 14, color: _T.text(dark))),
-        ),
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Saved Scanners',
-              style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: _T.text(dark))),
-          if (!_loading && _error == null)
-            Text('${_scanners.length} saved',
-                style: TextStyle(fontSize: 11, color: _T.sub(dark))),
-        ]),
-        bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Divider(height: 1, color: _T.border(dark))),
-      ),
-      body: _loading
-          ? Center(
-              child:
-                  CircularProgressIndicator(color: _T.accent, strokeWidth: 2))
-          : _error != null
-              ? _ErrorState(dark: dark, error: _error!, onRetry: _load)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_scanners.isNotEmpty) ...[
-                      _buildUsageBanner(dark),
-                      const SizedBox(height: 4),
-                    ],
-                    Expanded(
-                      child: _scanners.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(32),
-                                child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 76,
-                                        height: 76,
-                                        decoration: BoxDecoration(
-                                            gradient: _T.brandGradient,
-                                            shape: BoxShape.circle,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                  color: _T.accent
-                                                      .withOpacity(0.3),
-                                                  blurRadius: 18,
-                                                  offset: const Offset(0, 6))
-                                            ]),
-                                        child: const Icon(
-                                            Icons.bookmark_border_rounded,
-                                            size: 34,
-                                            color: Colors.white),
-                                      ),
-                                      const SizedBox(height: 18),
-                                      Text('No saved scanners yet',
-                                          style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
-                                              color: _T.text(dark))),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                          'Build a scanner with your own rules,\nthen save it here to re-run anytime.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              fontSize: 13,
-                                              color: _T.sub(dark))),
-                                      const SizedBox(height: 20),
-                                      GestureDetector(
-                                        onTap: () {
-                                          Navigator.pop(context);
-                                          Get.toNamed('/screenerpro',
-                                              preventDuplicates: false);
-                                        },
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 22, vertical: 12),
-                                          decoration: BoxDecoration(
-                                            gradient: _T.brandGradient,
-                                            borderRadius:
-                                                BorderRadius.circular(13),
-                                          ),
-                                          child: const Text('Go to Screener',
-                                              style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 14)),
-                                        ),
-                                      ),
-                                    ]),
-                              ),
-                            )
-                          : RefreshIndicator(
-                              color: _T.accent,
-                              onRefresh: _load,
-                              child: ListView.separated(
-                                padding:
-                                    const EdgeInsets.fromLTRB(16, 14, 16, 32),
-                                itemCount: _scanners.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (_, i) => _ScannerCard(
-                                  scanner: _scanners[i],
-                                  dark: dark,
-                                  onRun: () => _runScanner(_scanners[i]),
-                                  onEdit: () => _edit(_scanners[i]),
-                                  onDelete: () => _delete(_scanners[i]),
-                                ),
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// SCANNER CARD
-// ─────────────────────────────────────────────
-
-class _ScannerCard extends StatefulWidget {
-  final SavedScanner scanner;
-  final bool dark;
-  final VoidCallback onRun;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  const _ScannerCard(
-      {required this.scanner,
-      required this.dark,
-      required this.onRun,
-      required this.onEdit,
-      required this.onDelete});
-
-  @override
-  State<_ScannerCard> createState() => _ScannerCardState();
-}
-
-class _ScannerCardState extends State<_ScannerCard> {
-  bool _filtersExpanded = false;
-
-  String _timeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inDays > 30) return '${(diff.inDays / 30).floor()}mo ago';
-    if (diff.inDays > 0) return '${diff.inDays}d ago';
-    if (diff.inHours > 0) return '${diff.inHours}h ago';
-    if (diff.inMinutes > 0) return '${diff.inMinutes}m ago';
-    return 'Just now';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scanner = widget.scanner;
-    final dark = widget.dark;
-    final activeFilters = scanner.filters.where((f) => f.isComplete).toList();
-    final hasFilters = activeFilters.isNotEmpty;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: _T.surface(dark),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _T.border(dark)),
-        boxShadow: [
-          BoxShadow(
-              color: _T.accent.withOpacity(dark ? 0.10 : 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4))
-        ],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              // Container(
-              //     width: 42,
-              //     height: 42,
-              //     decoration: BoxDecoration(
-              //         gradient: _T.brandGradient,
-              //         borderRadius: BorderRadius.circular(12)),
-              //     child: const Icon(Icons.manage_search_rounded,
-              //         color: Colors.white, size: 20)),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text(scanner.name,
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: _T.text(dark)),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
-                    if (scanner.description != null &&
-                        scanner.description!.isNotEmpty)
-                      Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(scanner.description!,
-                              style:
-                                  TextStyle(fontSize: 12, color: _T.sub(dark)),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis)),
-                  ])),
-              const SizedBox(width: 8),
-              Text(_timeAgo(scanner.createdAt),
-                  style: TextStyle(fontSize: 10, color: _T.sub(dark))),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              if (scanner.patternKey != null) ...[
-                _MetaChip(
-                    icon: Icons.auto_graph_rounded,
-                    label: scanner.patternKey!,
-                    color: _T.accent,
-                    dark: dark),
-                const SizedBox(width: 6),
-              ],
-              if (scanner.searchTerm.isNotEmpty) ...[
-                _MetaChip(
-                    icon: Icons.search_rounded,
-                    label: '"${scanner.searchTerm}"',
-                    color: _T.sub(dark),
-                    dark: dark),
-                const SizedBox(width: 6),
-              ],
-              if (hasFilters)
-                GestureDetector(
-                  onTap: () =>
-                      setState(() => _filtersExpanded = !_filtersExpanded),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: _filtersExpanded
-                          ? _T.accent.withOpacity(0.12)
-                          : _T.sub(dark).withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: _filtersExpanded
-                              ? _T.accent.withOpacity(0.35)
-                              : _T.sub(dark).withOpacity(0.18)),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.tune_rounded,
-                          size: 10,
-                          color: _filtersExpanded ? _T.accent : _T.sub(dark)),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${activeFilters.length} rule${activeFilters.length == 1 ? '' : 's'}',
-                        style: TextStyle(
-                            fontSize: 10,
-                            color: _filtersExpanded ? _T.accent : _T.sub(dark),
-                            fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(width: 3),
-                      AnimatedRotation(
-                        turns: _filtersExpanded ? 0.5 : 0,
-                        duration: const Duration(milliseconds: 150),
-                        child: Icon(Icons.keyboard_arrow_down_rounded,
-                            size: 12,
-                            color: _filtersExpanded ? _T.accent : _T.sub(dark)),
-                      ),
-                    ]),
-                  ),
-                )
-              else
-                _MetaChip(
-                    icon: Icons.tune_rounded,
-                    label: 'No rules',
-                    color: _T.sub(dark),
-                    dark: dark),
-            ]),
-            if (hasFilters)
-              AnimatedCrossFade(
-                duration: const Duration(milliseconds: 200),
-                crossFadeState: _filtersExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                firstChild: const SizedBox.shrink(),
-                secondChild: Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Wrap(
-                    spacing: 5,
-                    runSpacing: 5,
-                    children: activeFilters
-                        .map((f) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 9, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: _T.accent.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                    color: _T.accent.withOpacity(0.2)),
-                              ),
-                              child: Text('${f.summary} · ${f.plainEnglish}',
-                                  style: TextStyle(
-                                      fontSize: 10,
-                                      color: _T.accent,
-                                      fontWeight: FontWeight.w600)),
-                            ))
-                        .toList(),
-                  ),
-                ),
-              ),
-          ]),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: _T.surface2(dark),
-            borderRadius:
-                const BorderRadius.vertical(bottom: Radius.circular(18)),
-            border: Border(top: BorderSide(color: _T.border(dark))),
-          ),
-          child: Row(children: [
-            Expanded(
-                child: GestureDetector(
-              onTap: widget.onRun,
-              child: Container(
-                height: 48,
-                decoration: const BoxDecoration(
-                  borderRadius:
-                      BorderRadius.only(bottomLeft: Radius.circular(18)),
-                ),
-                child:
-                    Row(mainAxisAlignment: MainAxisAlignment.start, children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    margin: const EdgeInsets.only(left: 14),
-                    decoration: BoxDecoration(
-                      gradient: _T.brandGradient,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.play_arrow_rounded,
-                        color: Colors.white, size: 16),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Run Scanner',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _T.accent,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.1,
-                    ),
-                  ),
-                ]),
-              ),
-            )),
-            Container(
-                width: 1, height: 44, color: _T.border(dark).withOpacity(0.5)),
-            GestureDetector(
-                onTap: widget.onEdit,
-                child: Container(
-                    width: 52,
-                    height: 46,
-                    alignment: Alignment.center,
-                    child:
-                        Icon(Icons.edit_rounded, size: 17, color: _T.accent))),
-            Container(
-                width: 1, height: 44, color: _T.border(dark).withOpacity(0.5)),
-            GestureDetector(
-                onTap: widget.onDelete,
-                child: Container(
-                  width: 52,
-                  height: 46,
-                  decoration: const BoxDecoration(
-                      borderRadius:
-                          BorderRadius.only(bottomRight: Radius.circular(18))),
-                  alignment: Alignment.center,
-                  child: Icon(Icons.delete_outline_rounded,
-                      size: 17, color: _T.red),
-                )),
-          ]),
-        ),
-      ]),
-    );
-  }
-}
-
-class _MetaChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool dark;
-  const _MetaChip(
-      {required this.icon,
-      required this.label,
-      required this.color,
-      required this.dark});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(
-            color: color.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: color.withOpacity(0.18))),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 4),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 10, color: color, fontWeight: FontWeight.w600)),
-        ]),
-      );
-}
-
-// ─────────────────────────────────────────────
-// EDIT SCANNER DIALOG
-// ─────────────────────────────────────────────
-
-class _EditScannerDialog extends StatefulWidget {
-  final SavedScanner scanner;
-  final bool dark;
-  const _EditScannerDialog({required this.scanner, required this.dark});
-
-  @override
-  State<_EditScannerDialog> createState() => _EditScannerDialogState();
-}
-
-class _EditScannerDialogState extends State<_EditScannerDialog> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _descCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: widget.scanner.name);
-    _descCtrl = TextEditingController(text: widget.scanner.description ?? '');
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = widget.dark;
-    return Dialog(
-      backgroundColor: _T.surface(dark),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                    gradient: _T.brandGradient,
-                    borderRadius: BorderRadius.circular(11)),
-                child: const Icon(Icons.edit_rounded,
-                    color: Colors.white, size: 18)),
-            const SizedBox(width: 10),
-            Text('Rename scanner',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: _T.text(dark))),
-          ]),
-          const SizedBox(height: 16),
-          _Field(ctrl: _nameCtrl, hint: 'Scanner name *', dark: dark),
-          const SizedBox(height: 10),
-          _Field(
-              ctrl: _descCtrl,
-              hint: 'Note to yourself (optional)',
-              dark: dark,
-              maxLines: 2),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(
-                child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                    color: _T.surface2(dark),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(color: _T.border(dark))),
-                child: Center(
-                    child: Text('Cancel',
-                        style: TextStyle(
-                            color: _T.sub(dark), fontWeight: FontWeight.w600))),
-              ),
-            )),
-            const SizedBox(width: 10),
-            Expanded(
-                child: GestureDetector(
-              onTap: () {
-                if (_nameCtrl.text.trim().isEmpty) return;
-                Navigator.pop(context, {
-                  'name': _nameCtrl.text.trim(),
-                  'desc': _descCtrl.text.trim()
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                    gradient: _T.brandGradient,
-                    borderRadius: BorderRadius.circular(13)),
-                child: const Center(
-                    child: Text('Save',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w700))),
-              ),
-            )),
-          ]),
-        ]),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// LOADED SCANNER BANNER
-// ─────────────────────────────────────────────
-
-class _LoadedScannerBanner extends StatelessWidget {
-  final String name;
-  final bool dark;
-  final VoidCallback onClear;
-
-  const _LoadedScannerBanner(
-      {required this.name, required this.dark, required this.onClear});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: _T.accent.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: _T.accent.withOpacity(0.25)),
-      ),
-      child: Row(children: [
-        Icon(Icons.bookmark_rounded, size: 16, color: _T.accent),
-        const SizedBox(width: 8),
-        Expanded(
-            child: RichText(
-                text: TextSpan(children: [
-          TextSpan(
-              text: 'Now showing: ',
-              style: TextStyle(
-                  fontSize: 12,
-                  color: _T.sub(dark),
-                  fontWeight: FontWeight.w500)),
-          TextSpan(
-              text: name,
-              style: TextStyle(
-                  fontSize: 12, color: _T.accent, fontWeight: FontWeight.w700)),
-        ]))),
-        GestureDetector(
-          onTap: onClear,
-          child: Icon(Icons.close_rounded, size: 16, color: _T.sub(dark)),
-        ),
-      ]),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// SHARED WIDGETS
-// ─────────────────────────────────────────────
-
-class _ErrorState extends StatelessWidget {
-  final bool dark;
-  final String error;
-  final VoidCallback onRetry;
-  const _ErrorState(
-      {required this.dark, required this.error, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.error_outline_rounded, size: 44, color: _T.red),
-            const SizedBox(height: 12),
-            Text('Something went wrong',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: _T.text(dark))),
-            const SizedBox(height: 4),
-            Text(error,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: _T.sub(dark))),
-            const SizedBox(height: 16),
-            GestureDetector(
-              onTap: onRetry,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                decoration: BoxDecoration(
-                    gradient: _T.brandGradient,
-                    borderRadius: BorderRadius.circular(10)),
-                child: const Text('Try again',
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700)),
-              ),
-            ),
-          ]),
-        ),
-      );
-}
-
-class _EmptyState extends StatelessWidget {
-  final bool dark;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  const _EmptyState(
-      {required this.dark,
-      required this.icon,
-      required this.title,
-      required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
-        child: Column(children: [
-          Icon(icon, size: 44, color: _T.sub(dark)),
-          const SizedBox(height: 12),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 15,
-                  color: _T.text(dark),
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text(subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: _T.sub(dark))),
-        ]),
-      );
-}
-
-class _SearchField extends StatelessWidget {
-  final TextEditingController ctrl;
-  final bool dark;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-  const _SearchField(
-      {required this.ctrl,
-      required this.dark,
-      required this.onChanged,
-      required this.onClear});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: _T.surface(dark),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _T.border(dark)),
-          boxShadow: [
-            BoxShadow(
-                color: _T.accent.withOpacity(dark ? 0.12 : 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 3))
-          ],
-        ),
-        child: Row(children: [
-          const SizedBox(width: 12),
-          Icon(Icons.search_rounded, size: 18, color: _T.sub(dark)),
-          const SizedBox(width: 8),
-          Expanded(
-              child: TextField(
-            controller: ctrl,
-            onChanged: onChanged,
-            style: TextStyle(fontSize: 14, color: _T.text(dark)),
-            decoration: InputDecoration(
-                hintText: 'Search a company name…',
-                hintStyle: TextStyle(fontSize: 13, color: _T.sub(dark)),
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.zero),
-          )),
-          if (ctrl.text.isNotEmpty)
-            GestureDetector(
-                onTap: onClear,
-                child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Icon(Icons.close_rounded,
-                        size: 16, color: _T.sub(dark)))),
-        ]),
-      );
-}
-
-class _PageBtn extends StatelessWidget {
-  final IconData icon;
-  final bool enabled;
-  final bool dark;
-  final VoidCallback onTap;
-  const _PageBtn(
-      {required this.icon,
-      required this.enabled,
-      required this.dark,
-      required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: enabled ? onTap : null,
-        child: AnimatedOpacity(
-          opacity: enabled ? 1.0 : 0.3,
-          duration: const Duration(milliseconds: 150),
-          child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                  color: _T.surface(dark),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _T.border(dark))),
-              child: Icon(icon, size: 14, color: _T.text(dark))),
-        ),
-      );
-}
-
-// ─────────────────────────────────────────────
-// DETAIL BOTTOM SHEET
-// ─────────────────────────────────────────────
-
-class _DetailSheet extends StatelessWidget {
-  final GeneratedDataModel stock;
-  final bool dark;
-  const _DetailSheet({required this.stock, required this.dark});
-
-  @override
-  Widget build(BuildContext context) {
-    final isPos = stock.pcnt >= 0;
-    final gc = isPos ? _T.green : _T.red;
-    return Container(
-      decoration: BoxDecoration(
-          color: _T.surface(dark),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(26))),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        maxChildSize: 0.95,
-        minChildSize: 0.35,
-        expand: false,
-        builder: (_, ctrl) => Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-            child: Column(children: [
-              Center(
-                  child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                          color: _T.border(dark),
-                          borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 16),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text(stock.stckname,
-                          style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: _T.text(dark),
-                              letterSpacing: -0.4)),
-                      if (stock.sec != null)
-                        Text(stock.sec!,
-                            style:
-                                TextStyle(fontSize: 12, color: _T.sub(dark))),
-                    ])),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                  decoration: BoxDecoration(
-                      color: gc.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: gc.withOpacity(0.28))),
-                  child: Text(
-                      '${isPos ? '+' : ''}${stock.pcnt.toStringAsFixed(2)}%',
-                      style: TextStyle(
-                          color: gc,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14)),
-                ),
-              ]),
-              const SizedBox(height: 4),
-              Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('₹${stock.close.toStringAsFixed(2)}',
-                      style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          color: _T.text(dark),
-                          letterSpacing: -1))),
-              const SizedBox(height: 10),
-              SizedBox(
-                  width: double.infinity,
-                  height: 72,
-                  child: CustomPaint(
-                      painter: _SparklinePainter(
-                          data: stock.performanceSeries, color: gc))),
-              const SizedBox(height: 14),
-              SizedBox(
-                  width: double.infinity,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        gradient: _T.brandGradient,
-                        borderRadius: BorderRadius.circular(13)),
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Get.toNamed('/stocks/${stock.stckname}');
-                      },
-                      style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          shadowColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(13)),
-                          padding: const EdgeInsets.symmetric(vertical: 12)),
-                      icon: const Icon(Icons.open_in_new_rounded,
-                          color: Colors.white, size: 15),
-                      label: const Text('View Full Details',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14)),
-                    ),
-                  )),
-            ]),
-          ),
-          Divider(height: 1, color: _T.border(dark)),
-          Expanded(
-              child: ListView(
-            controller: ctrl,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            children: [
-              _InfoGrid(stock: stock, dark: dark),
-              if (stock.weekMin52Low != null &&
-                  stock.weekMax52High != null) ...[
-                const SizedBox(height: 12),
-                _WeekRange(stock: stock, dark: dark)
-              ],
-              if (stock.ema20 != null ||
-                  stock.ema50 != null ||
-                  stock.ema200 != null) ...[
-                const SizedBox(height: 12),
-                _MASection(stock: stock, dark: dark)
-              ],
-            ],
-          )),
-        ]),
-      ),
-    );
-  }
-}
-
-class _InfoGrid extends StatelessWidget {
-  final GeneratedDataModel stock;
-  final bool dark;
-  const _InfoGrid({required this.stock, required this.dark});
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      ('Open', '₹${stock.open.toStringAsFixed(2)}', null),
-      ('High', '₹${stock.high.toStringAsFixed(2)}', _T.green),
-      ('Low', '₹${stock.low.toStringAsFixed(2)}', _T.red),
-      ('Volume', formatVolume(stock.vol), null),
-      ('RSI 14', stock.rsi14?.toStringAsFixed(1) ?? '—', null),
-      (
-        'Change',
-        '${stock.pcnt >= 0 ? '+' : ''}${stock.pcnt.toStringAsFixed(2)}%',
-        stock.pcnt >= 0 ? _T.green : _T.red
-      ),
-    ];
-    return Container(
-      decoration: BoxDecoration(
-          color: _T.surface2(dark),
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: _T.border(dark))),
-      child: GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 3,
-        childAspectRatio: 2.0,
-        children: items
-            .map((item) => Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(item.$1,
-                            style:
-                                TextStyle(fontSize: 10, color: _T.sub(dark))),
-                        const SizedBox(height: 3),
-                        Text(item.$2,
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: item.$3 ?? _T.text(dark))),
-                      ]),
-                ))
-            .toList(),
-      ),
-    );
-  }
-}
-
-class _WeekRange extends StatelessWidget {
-  final GeneratedDataModel stock;
-  final bool dark;
-  const _WeekRange({required this.stock, required this.dark});
-
-  @override
-  Widget build(BuildContext context) {
-    final lo = stock.weekMin52Low!, hi = stock.weekMax52High!;
-    final pos =
-        (hi - lo) == 0 ? 0.0 : ((stock.close - lo) / (hi - lo)).clamp(0.0, 1.0);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-          color: _T.surface2(dark),
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: _T.border(dark))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('52 Week Range — where today\'s price sits this year',
-            style: TextStyle(
-                fontSize: 11,
-                color: _T.sub(dark),
-                fontWeight: FontWeight.w600)),
-        const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('₹${lo.toStringAsFixed(2)}',
-              style: TextStyle(
-                  color: _T.red, fontWeight: FontWeight.w700, fontSize: 13)),
-          Text('₹${hi.toStringAsFixed(2)}',
-              style: TextStyle(
-                  color: _T.green, fontWeight: FontWeight.w700, fontSize: 13)),
-        ]),
-        const SizedBox(height: 7),
-        ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-                value: pos,
-                backgroundColor: _T.red.withOpacity(0.1),
-                valueColor: AlwaysStoppedAnimation<Color>(_T.green),
-                minHeight: 5)),
-      ]),
-    );
-  }
-}
-
-class _MASection extends StatelessWidget {
-  final GeneratedDataModel stock;
-  final bool dark;
-  const _MASection({required this.stock, required this.dark});
-
-  @override
-  Widget build(BuildContext context) {
-    final mas = [
-      if (stock.ema20 != null) ('EMA 20', stock.ema20!),
-      if (stock.ema50 != null) ('EMA 50', stock.ema50!),
-      if (stock.ema100 != null) ('EMA 100', stock.ema100!),
-      if (stock.ema200 != null) ('EMA 200', stock.ema200!),
-      if (stock.sma20 != null) ('SMA 20', stock.sma20!),
-      if (stock.sma50 != null) ('SMA 50', stock.sma50!),
-    ];
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-          color: _T.surface2(dark),
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: _T.border(dark))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Trend lines (averages) — green = price above the line',
-            style: TextStyle(
-                fontSize: 11,
-                color: _T.sub(dark),
-                fontWeight: FontWeight.w600)),
-        const SizedBox(height: 10),
-        Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: mas.map((ma) {
-              final above = stock.close > ma.$2;
-              final color = above ? _T.green : _T.red;
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                    color: color.withOpacity(0.07),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: color.withOpacity(0.22))),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(ma.$1,
-                          style: TextStyle(
-                              fontSize: 9,
-                              color: color,
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      Text('₹${ma.$2.toStringAsFixed(1)}',
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: _T.text(dark),
-                              fontWeight: FontWeight.w600)),
-                    ]),
-              );
-            }).toList()),
-      ]),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// DELETE LIST (old widgets removed)
-// ─────────────────────────────────────────────
-// Removed: `_QuickStart`, `_kQuickStarts`, `_OnboardingSheet` old version,
-// inline `_patternsCard` GridView expander, `_PatternTile` usages in grid,
-// `_ActionBar` inline row, and `0xFF232641` literal snackbar background.
-// ─────────────────────────────────────────────
-
-// ─────────────────────────────────────────────
-// FINAL CHECKLIST
-// ─────────────────────────────────────────────
-// ✅ Colors: purple→teal replaced with electric blue→sky + clean green/red.
-// ✅ Run & Save moved into sticky bottom bar (hides when keyboard open).
-// ✅ Run label reflects rule count; disabled until a complete rule exists.
-// ✅ Save button label: Save → Update → Saved.
-// ✅ `_hasInput` requires a complete rule (no empty-rule full scans).
-// ✅ Ready-made scanners: horizontal card strip + "See all" bottom sheet
-//    with search, category chips, expandable rules, and Use button.
-// ✅ First-open sheet shows real Supabase patterns; "Show me later"/swipe
-//    leaves it unmarked; picking a scanner or "I'll build my own" marks seen.
-// ✅ Onboarding key bumped to v2.
-// ✅ Bug fix: applying a pattern copies the filter list.
-// ✅ Bug fix: applying a pattern clears `_loadedScannerId` → Save not Update.
-// ⚠️ Security (unchanged): `_buildQuery` still interpolates `searchTerm`
-//    into raw SQL. Fix before shipping (parameterized query / RPC).
-// ─────────────────────────────────────────────

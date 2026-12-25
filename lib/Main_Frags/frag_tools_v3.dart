@@ -139,6 +139,27 @@ class ToolsRegistry {
               ],
               animationBuilder: (_) => const CustomScreenerAnimation(),
             ),
+            ToolItem(
+              id: 'volume_jump_history',
+              title: 'Volume Jumps',
+              description:
+                  'Replay any past day to see which stocks saw a sudden volume rush, when it hit, and which way price was moving. Tune the sensitivity and check the track record before you trade it.',
+              accent: ToolPalette.amber,
+              keywords: const [
+                'volume jump',
+                'volume spike',
+                'volume rush',
+                'backtest',
+                'replay',
+                'history',
+                'past',
+                'rising',
+                'falling',
+                'sensitivity',
+                'alerts',
+              ],
+              animationBuilder: (_) => const VolumeJumpAnimation(),
+            ),
           ],
         ),
         ToolSection(

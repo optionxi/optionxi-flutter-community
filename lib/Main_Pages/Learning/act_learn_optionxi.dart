@@ -1,50 +1,84 @@
 // ============================================================
-//  OptionXi — act_learn_optionxi.dart   (v3 · fixed quiz grading + skeletons)
+//  OptionXi — act_learn_optionxi.dart   (v4)
 //
-//  • Chunky 3D path nodes, winding "S" curve per module, connected
-//    by drawn path lines (CustomPainter)
-//  • Top stats bar: streak 🔥 · gems 💎 · hearts ❤️
-//  • Daily quests as a horizontal card strip (premium-gated)
-//  • Full-screen lesson flow: read (+ optional YouTube reference video)
-//    → one-question-at-a-time quiz, answers are only selected as you go —
-//      nothing is graded until you hit Finish → celebration result with a
-//      per-question right/wrong breakdown from the server's response
-//  • Lesson app bar: back button, heading, notifications shortcut
-//  • Premium unlocks via rounded bottom sheet
-//  • Skeleton loaders (shimmer) for both the path screen and the lesson
-//    content screen instead of a bare spinner
+//  What's new vs v3
+//  • ONE "START" bubble for the whole course (the first unlocked,
+//    unfinished lesson) instead of one per unlocked lesson
+//  • Path handles any number of lessons per module (smooth sine
+//    winding instead of a fixed offset table) and any number of modules
+//  • New path-screen skeleton: mirrors the real layout (progress header,
+//    quest cards, two unit banners, winding nodes + START bubble) with a
+//    proper left→right shimmer sweep
+//  • Refresh keeps the existing path on screen (no skeleton flash after
+//    finishing a lesson or pull-to-refresh)
+//  • Nodes have a real "press down" 3D tap, START bubble bobs
+//  • Lesson "action route" button now works reliably (see
+//    _openActionRoute): checks the route is registered with GetX, falls
+//    back to the plain Navigator if the app root is a MaterialApp, and
+//    shows a message instead of silently doing nothing
 // ============================================================
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:optionxi/Main_Pages/Learning/fastapi_onboarding.dart';
 import 'package:optionxi/Main_Pages/SubscriptionsRazorpay/act_subscription_razorpay.dart';
 
 // ─────────────────────────────────────────────────────────────
-// Type-safe route names.
+// Type-safe route names. Register every route a lesson's
+// `action_route` can point to in GetMaterialApp.getPages, e.g.
 //
-// Using named `static const` fields (instead of hand-typed string
-// literals like Get.toNamed('/notification')) means every call site
-// is checked by the analyzer for typos and gets IDE autocomplete.
-// Register these in your GetMaterialApp's `getPages`, e.g.:
+//   GetPage(name: '/screeners', page: () => const ScreenerPage()),
 //
-//   GetMaterialApp(
-//     initialRoute: AppRoutes.home,
-//     getPages: [
-//       GetPage(name: AppRoutes.notifications, page: () => const NotificationsPage()),
-//       ...
-//     ],
-//   )
-//
-// NOTE: this screen calls Get.toNamed(...), which requires the app's
-// root widget to be a GetMaterialApp (not a plain MaterialApp) — see
-// pubspec note below.
+// The backend's `action_route` must match a registered name exactly.
 // ─────────────────────────────────────────────────────────────
 
 abstract class AppRoutes {
   AppRoutes._();
   static const String home = '/';
+}
+
+/// Opens a route coming from the backend (`lesson.actionRoute`).
+///
+/// Why the old `Get.toNamed(route)` call "did nothing":
+///  • if the route isn't registered in `getPages`, GetX silently opens its
+///    unknown-route page (or nothing at all);
+///  • if the app root is a plain `MaterialApp`, GetX has no navigator.
+/// This handles both cases and reports problems to the user.
+Future<void> _openActionRoute(BuildContext context, String? rawRoute) async {
+  var route = rawRoute?.trim() ?? '';
+  if (route.isEmpty) return;
+  if (!route.startsWith('/')) route = '/$route';
+
+  final messenger = ScaffoldMessenger.of(context);
+  void fail(String msg) => messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          content: Text(msg),
+        ),
+      );
+
+  try {
+    if (Get.key.currentState != null) {
+      // GetMaterialApp is the root — make sure the route really exists.
+      final registered = Get.routeTree.matchRoute(route).route != null;
+      if (!registered) {
+        fail('This page isn\'t available in your app version yet.');
+        return;
+      }
+      await Get.toNamed(route, preventDuplicates: false);
+    } else {
+      // Plain MaterialApp root — use the regular navigator.
+      await Navigator.of(context).pushNamed(route);
+    }
+  } catch (_) {
+    fail('Couldn\'t open that page. Please try again.');
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -54,36 +88,34 @@ abstract class AppRoutes {
 class DColors {
   DColors._();
 
-  static const green = Color(0xFF58CC02);
-  static const greenDark = Color(0xFF46A302);
-  static const blue = Color(0xFF1CB0F6);
-  static const blueDark = Color(0xFF1899D6);
+  static const green = Color(0xFF0F9D6E);
+  static const greenDark = Color(0xFF0B7A55);
+  static const blue = Color(0xFF2F5BFF);
+  static const blueDark = Color(0xFF2146D1);
   static const red = Color(0xFFFF4B4B);
   static const redDark = Color(0xFFEA2B2B);
   static const orange = Color(0xFFFF9600);
-  static const gold = Color(0xFFFFC800);
-  static const purple = Color(0xFFCE82FF);
-  static const ink = Color(0xFF4B4B4B);
-  static const grey = Color(0xFF777777);
-  static const border = Color(0xFFE5E5E5);
-  static const lockedFill = Color(0xFFF1F1F1);
-  static const scaffold = Color(0xFFFFFFFF);
-  static const cardBlue = Color(0xFFDDF4FF);
-  static const cardGreen = Color(0xFFD7FFB8);
-  static const skeletonBase = Color(0xFFEDEDED);
-  static const skeletonHighlight = Color(0xFFF7F7F7);
+  static const gold = Color(0xFFF5A524);
+  static const purple = Color(0xFF0E1726);
+  static const ink = Color(0xFF0E1726);
+  static const grey = Color(0xFF667085);
+  static const border = Color(0xFFE4E7EC);
+  static const lockedFill = Color(0xFFEEF0F4);
+  static const scaffold = Color(0xFFF5F7FB);
+  static const cardBlue = Color(0xFFEAF0FF);
+  static const cardGreen = Color(0xFFE3F6EE);
+  static const skeletonBase = Color(0xFFEBEBEB);
+  static const skeletonHighlight = Color(0xFFF8F8F8);
 }
 
 // ─────────────────────────────────────────────────────────────
-// Reusable chunky "3D" button (Duolingo signature)
+// Flat button
 // ─────────────────────────────────────────────────────────────
 
 class DButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
-  final Color color;
-  final Color shadow;
-  final Color textColor;
+  final Color color, shadow, textColor;
   final IconData? icon;
   final bool uppercase;
   final double height;
@@ -92,328 +124,176 @@ class DButton extends StatelessWidget {
     super.key,
     required this.text,
     this.onPressed,
-    this.color = DColors.green,
-    this.shadow = DColors.greenDark,
+    this.color = DColors.blue,
+    this.shadow = DColors.blueDark,
     this.textColor = Colors.white,
     this.icon,
-    this.uppercase = true,
+    this.uppercase = false,
     this.height = 52,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    final fill = enabled ? color : DColors.border;
-    final edge = enabled ? shadow : const Color(0xFFBFBFBF);
-    final fg = enabled ? textColor : const Color(0xFF9E9E9E);
-
-    return GestureDetector(
-      onTapDown: enabled ? (_) {} : null,
-      onTap: onPressed,
-      child: Container(
-        height: height,
+  Widget build(BuildContext context) => SizedBox(
         width: double.infinity,
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(16),
-          border: Border(
-            bottom: BorderSide(color: edge, width: 4),
+        height: height,
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: textColor,
+            side: color == Colors.white
+                ? const BorderSide(color: DColors.border)
+                : null,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          boxShadow: enabled ? null : null,
-        ),
-        child: Center(
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, color: fg, size: 22),
+                Icon(icon, size: 20),
                 const SizedBox(width: 8),
               ],
-              Text(
-                uppercase ? text.toUpperCase() : text,
-                style: TextStyle(
-                  color: fg,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                  letterSpacing: 0.8,
-                ),
+              Flexible(
+                child: Text(text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 16)),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 // ─────────────────────────────────────────────────────────────
-// Stat pill (streak / gems / hearts)
+// Mascot and loader
 // ─────────────────────────────────────────────────────────────
 
-class _StatPill extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final Color color;
-  final VoidCallback? onTap;
-  const _StatPill(
-      {required this.icon,
-      required this.value,
-      required this.color,
-      this.onTap});
+/// Runs a looping 0..1 value; still when the user turns animations off.
+class _Loop extends StatefulWidget {
+  final Widget Function(double t) builder;
+  const _Loop(this.builder);
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: DColors.border),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(width: 5),
-            Text(
-              value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                color: DColors.ink,
-                fontSize: 14,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  State<_Loop> createState() => _LoopState();
 }
 
-// ─────────────────────────────────────────────────────────────
-// Shimmer skeleton primitives
-// ─────────────────────────────────────────────────────────────
-
-/// Wraps its child tree in a looping left→right shimmer sweep. Any
-/// [_SkeletonBox] beneath it picks up the animated gradient via
-/// [ShaderMask], so a whole skeleton layout only needs a single
-/// AnimationController.
-class _Shimmer extends StatefulWidget {
-  final Widget child;
-  const _Shimmer({required this.child});
+class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1400));
 
   @override
-  State<_Shimmer> createState() => _ShimmerState();
-}
-
-class _ShimmerState extends State<_Shimmer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.of(context).disableAnimations ? _c.stop() : _c.repeat();
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _c.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return ShaderMask(
-          blendMode: BlendMode.srcATop,
-          shaderCallback: (bounds) {
-            final t = _controller.value;
-            return LinearGradient(
-              colors: const [
-                DColors.skeletonBase,
-                DColors.skeletonHighlight,
-                DColors.skeletonBase,
-              ],
-              stops: const [0.35, 0.5, 0.65],
-              begin: Alignment(-1 - t * 2, 0),
-              end: Alignment(1 - t * 2, 0),
-            ).createShader(bounds);
-          },
-          child: child,
-        );
-      },
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: _c, builder: (_, __) => widget.builder(_c.value));
 }
 
-/// A single flat-colour placeholder block. Actual shimmer motion comes
-/// from the [_Shimmer] ancestor's [ShaderMask].
-class _SkeletonBox extends StatelessWidget {
-  final double width;
-  final double height;
-  final double radius;
-  const _SkeletonBox({
-    this.width = double.infinity,
-    required this.height,
-    this.radius = 8,
-  });
+/// Xi the fox, drawn in code so no image asset is needed.
+class _Fox extends StatelessWidget {
+  final double size;
+  const _Fox({this.size = 64});
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: DColors.skeletonBase,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _Loop((t) => Transform.translate(
+        offset: Offset(0, math.sin(t * 2 * math.pi) * 3),
+        child: CustomPaint(
+            size: Size.square(size), painter: _FoxPainter(t > 0.92)),
+      ));
 }
 
-/// Skeleton for the whole Learn path screen: stat pills, quest strip,
-/// and a handful of zig-zagging node placeholders — shown while
-/// [OnboardingClient.fetchLessons] is in flight.
-class _LearnPathSkeleton extends StatelessWidget {
-  const _LearnPathSkeleton();
+class _FoxPainter extends CustomPainter {
+  final bool blink;
+  _FoxPainter(this.blink);
 
   @override
-  Widget build(BuildContext context) {
-    return _Shimmer(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 100);
+    final orange = Paint()..color = const Color(0xFFF47B20);
+    final white = Paint()..color = Colors.white;
+    final dark = Paint()..color = DColors.ink;
+    Path shape(List<double> p) {
+      final path = Path()..moveTo(p[0], p[1]);
+      for (int i = 2; i < p.length; i += 2) {
+        path.lineTo(p[i], p[i + 1]);
+      }
+      return path..close();
+    }
+
+    canvas.drawPath(shape([10, 6, 42, 28, 16, 48]), orange);
+    canvas.drawPath(shape([90, 6, 58, 28, 84, 48]), orange);
+    canvas.drawPath(
+        shape([50, 20, 88, 42, 94, 62, 50, 94, 6, 62, 12, 42]), orange);
+    canvas.drawPath(
+        shape([6, 62, 36, 60, 50, 72, 64, 60, 94, 62, 50, 94]), white);
+    // ninja headband
+    canvas.drawPath(shape([13, 39, 87, 39, 90, 48, 10, 48]), dark);
+    for (final x in [35.0, 65.0]) {
+      canvas.drawOval(
+          Rect.fromCenter(
+              center: Offset(x, 57), width: 8, height: blink ? 2 : 10),
+          dark);
+    }
+    canvas.drawOval(
+        Rect.fromCenter(center: const Offset(50, 80), width: 14, height: 9),
+        dark);
+  }
+
+  @override
+  bool shouldRepaint(_FoxPainter old) => old.blink != blink;
+}
+
+/// Fox above a row of candles that rise and fall.
+class _Loader extends StatelessWidget {
+  final String text;
+  const _Loader(this.text);
+
+  @override
+  Widget build(BuildContext context) => Center(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // header stats skeleton
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-              color: DColors.blue.withOpacity(0.08),
-              child: Column(
-                children: [
-                  Row(
-                    children: const [
-                      _SkeletonBox(width: 64, height: 28, radius: 20),
-                      Spacer(),
-                      _SkeletonBox(width: 64, height: 28, radius: 20),
-                      SizedBox(width: 10),
-                      _SkeletonBox(width: 64, height: 28, radius: 20),
-                    ],
-                  ),
-                  SizedBox(height: 14),
-                  _SkeletonBox(height: 16, radius: 8),
-                ],
-              ),
-            ),
-            // quest strip skeleton
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _SkeletonBox(width: 130, height: 18),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 118,
-                    child: Row(
-                      children: const [
-                        Expanded(child: _SkeletonBox(height: 118, radius: 16)),
-                        SizedBox(width: 10),
-                        Expanded(child: _SkeletonBox(height: 118, radius: 16)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // module banner skeleton
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
-              child: const _SkeletonBox(height: 64, radius: 16),
-            ),
-            const SizedBox(height: 30),
-            // zig-zagging node skeletons, with connecting path lines
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                // const dxOffsets = [0.0, -60.0, 60.0, -35.0]; //4 nodes
-                const dxOffsets = [0.0, -60.0, 60.0]; // 3 nodes
-                final centers = <Offset>[
-                  for (int i = 0; i < dxOffsets.length; i++)
-                    Offset(
-                      width / 2 + dxOffsets[i],
-                      i * (66.0 + 26.0) + 33.0, // node diameter + gap, centered
-                    ),
-                ];
-                final totalHeight =
-                    (dxOffsets.length - 1) * (66.0 + 26.0) + 66.0;
-
-                return SizedBox(
-                  height: totalHeight,
-                  width: width,
-                  child: Stack(
+            const _Fox(size: 88),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 40,
+              child: _Loop((t) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _PathLinePainter(centers: centers),
-                        ),
-                      ),
-                      for (final c in centers)
-                        Positioned(
-                          left: c.dx - 33,
-                          top: c.dy - 33,
-                          child: const _SkeletonBox(
-                            width: 66,
-                            height: 66,
-                            radius: 33,
+                      for (int i = 0; i < 5; i++)
+                        Container(
+                          width: 9,
+                          height: 12 +
+                              28 * math.sin(math.pi * ((t + i * 0.15) % 1)),
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          decoration: BoxDecoration(
+                            color: i == 2 ? DColors.blue : DColors.green,
+                            borderRadius: BorderRadius.circular(3),
                           ),
                         ),
                     ],
-                  ),
-                );
-              },
+                  )),
             ),
+            const SizedBox(height: 14),
+            Text(text,
+                style: const TextStyle(
+                    color: DColors.grey, fontWeight: FontWeight.w700)),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Skeleton for a lesson's reading screen while its content loads:
-/// a video-thumbnail block plus a handful of text-line placeholders.
-class _LessonBodySkeleton extends StatelessWidget {
-  const _LessonBodySkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return _Shimmer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _SkeletonBox(width: 140, height: 22),
-          const SizedBox(height: 16),
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: const _SkeletonBox(height: double.infinity, radius: 16),
-          ),
-          const SizedBox(height: 16),
-          for (final w in [1.0, 1.0, 0.9, 1.0, 0.6])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: FractionallySizedBox(
-                widthFactor: w,
-                alignment: Alignment.centerLeft,
-                child: const _SkeletonBox(height: 14),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+      );
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -428,17 +308,136 @@ class LearnOptionXIPage extends StatefulWidget {
 }
 
 class _LearnOptionXIPageState extends State<LearnOptionXIPage> {
-  late Future<(List<OnboardingModule>, bool)> _future;
+  List<OnboardingModule>? _modules;
+  bool _isPremium = false;
+  bool _failed = false;
+  int _version = 0;
+  int? _doneCount;
+  bool _scrolled = false;
+  String? _unitKey;
+
+  void _openMap(List<OnboardingModule> modules, String shownKey) {
+    showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: DColors.scaffold,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheet).size.height * 0.75),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              const Text('Choose a unit', style: _h2),
+              const SizedBox(height: 12),
+              for (int i = 0; i < modules.length; i++)
+                Card(
+                  elevation: 0,
+                  color: modules[i].key == shownKey
+                      ? DColors.cardBlue
+                      : Colors.white,
+                  child: ListTile(
+                    onTap: () => Navigator.pop(sheet, modules[i].key),
+                    leading: CircularProgressIndicator(
+                      value: modules[i].progress,
+                      strokeWidth: 5,
+                      backgroundColor: DColors.border,
+                      color: _unitColors[i % _unitColors.length],
+                    ),
+                    title: Text(modules[i].title,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                            '${modules[i].lessons.where((l) => l.completed).length} of ${modules[i].lessons.length} lessons'),
+                        if (_premiumLabel(modules[i]) != null)
+                          _PremiumTag(_premiumLabel(modules[i])!),
+                      ],
+                    ),
+                    trailing: modules[i].progress == 1
+                        ? const Icon(Icons.emoji_events_rounded,
+                            color: DColors.gold)
+                        : const Icon(Icons.chevron_right_rounded),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ).then((key) {
+      if (key == null || !mounted) return;
+      setState(() {
+        _unitKey = key;
+        _scrolled = false;
+      });
+      _afterLoad(_modules!);
+    });
+  }
+
+  final _currentKey = GlobalKey();
+
+  void _afterLoad(List<OnboardingModule> modules) {
+    final done =
+        modules.expand((m) => m.lessons).where((l) => l.completed).length;
+    final improved = _doneCount != null && done > _doneCount!;
+    _doneCount = done;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (improved) _celebrate(context);
+      final target = _currentKey.currentContext;
+      if (target != null && (!_scrolled || improved)) {
+        _scrolled = true;
+        Scrollable.ensureVisible(target,
+            alignment: 0.4, duration: const Duration(milliseconds: 600));
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _future = OnboardingClient.fetchLessons();
+    _load();
   }
 
-  void _refresh() => setState(() {
-        _future = OnboardingClient.fetchLessons();
+  /// Loads the path. If data is already on screen it stays there while
+  /// the refresh runs — the skeleton only shows on the very first load.
+  Future<void> _load() async {
+    try {
+      final (modules, isPremium) = await OnboardingClient.fetchLessons();
+      if (!mounted) return;
+      setState(() {
+        _modules = modules;
+        _isPremium = isPremium;
+        _failed = false;
+        _version++;
       });
+      _afterLoad(_modules!);
+    } catch (_) {
+      if (!mounted) return;
+      if (_modules == null) setState(() => _failed = true);
+    }
+  }
+
+  void _retry() {
+    setState(() => _failed = false);
+    _load();
+  }
+
+  /// The single lesson that gets the START bubble: the first one that is
+  /// unlocked and not yet completed, across the whole course.
+  String? _currentLessonId(List<OnboardingModule> modules) {
+    for (final m in modules) {
+      for (final l in m.lessons) {
+        if (!l.completed && !l.locked) return l.id;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -453,7 +452,7 @@ class _LearnOptionXIPageState extends State<LearnOptionXIPage> {
         ),
         titleSpacing: 0,
         title: const Text(
-          'Learn OptionXI',
+          'Learn',
           style: TextStyle(
             color: DColors.ink,
             fontWeight: FontWeight.w800,
@@ -461,390 +460,266 @@ class _LearnOptionXIPageState extends State<LearnOptionXIPage> {
           ),
         ),
       ),
-      body: FutureBuilder<(List<OnboardingModule>, bool)>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const _LearnPathSkeleton();
-          }
-          if (snap.hasError || !snap.hasData) {
-            return _ErrorState(onRetry: _refresh);
-          }
-          final (modules, isPremium) = snap.data!;
-          final allLessons = modules.expand((m) => m.lessons).toList();
-          final completed = allLessons.where((l) => l.completed).length;
-          final totalXp = allLessons
-              .where((l) => l.completed)
-              .fold<int>(0, (sum, l) => sum + l.xpReward);
-
-          return RefreshIndicator(
-            color: DColors.green,
-            onRefresh: () async => _refresh(),
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _HeaderStats(
-                    completed: completed,
-                    total: allLessons.length,
-                    xp: totalXp,
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: DailyQuestStrip(isPremium: isPremium),
-                ),
-                for (final module in modules)
-                  SliverToBoxAdapter(
-                    child: _ModuleSection(module: module, onChanged: _refresh),
-                  ),
-                const SliverToBoxAdapter(child: SizedBox(height: 40)),
-              ],
-            ),
-          );
-        },
-      ),
+      body: _buildBody(),
     );
   }
-}
 
-// ─────────────────────────────────────────────────────────────
-// Header: greeting + streak
-// ─────────────────────────────────────────────────────────────
+  Widget _buildBody() {
+    final modules = _modules;
+    if (modules == null) {
+      return _failed
+          ? _ErrorState(onRetry: _retry)
+          : const _Loader('Mapping your path...');
+    }
 
-class _HeaderStats extends StatelessWidget {
-  final int completed;
-  final int total;
-  final int xp;
+    final allLessons = modules.expand((m) => m.lessons).toList();
+    if (modules.isEmpty) {
+      return _ErrorState(onRetry: _retry, message: 'No lessons yet.');
+    }
+    // stay on the chosen unit; first visit opens the one in progress
+    final nextId = _currentLessonId(modules);
+    var index = modules.indexWhere((m) => m.key == _unitKey);
+    if (index < 0) {
+      index = modules.indexWhere((m) => m.lessons.any((l) => l.id == nextId));
+      if (index < 0) index = 0;
+      _unitKey = modules[index].key;
+    }
+    final shown = modules[index];
+    final currentId = _currentLessonId([shown]);
 
-  const _HeaderStats(
-      {required this.completed, required this.total, required this.xp});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: DColors.blue.withOpacity(0.08),
-      padding: const EdgeInsets.only(
-        top: 8,
-        bottom: 14,
-        left: 16,
-        right: 16,
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: 14),
-          // slim linear progress
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: total == 0 ? 0 : completed / total,
-              minHeight: 16,
-              backgroundColor: DColors.border,
-              valueColor: const AlwaysStoppedAnimation(DColors.gold),
+    return Column(
+      children: [
+        _TodayPanel(version: _version),
+        _UnitHeader(
+          index: index,
+          count: modules.length,
+          module: shown,
+          onTap: () => _openMap(modules, shown.key),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: DColors.blue,
+            onRefresh: _load,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 60),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Unit(
+                    index: index,
+                    module: shown,
+                    currentId: currentId,
+                    currentKey: _currentKey,
+                    onOpen: (l) => _openLesson(context, l, _load),
+                  ),
+                  if (shown.progress == 1 && index + 1 < modules.length)
+                    DButton(
+                      text: 'Next unit: ${modules[index + 1].title}',
+                      onPressed: () => setState(() {
+                        _unitKey = modules[index + 1].key;
+                      }),
+                    ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                completed == total
-                    ? 'Course complete — legend!'
-                    : '$completed of $total lessons',
-                style: const TextStyle(
-                  color: DColors.ink,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-              ),
-              Text(
-                '$xp XP',
-                style: const TextStyle(
-                  color: DColors.gold,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 class _ErrorState extends StatelessWidget {
   final VoidCallback onRetry;
-  const _ErrorState({required this.onRetry});
+  final String message;
+  const _ErrorState({
+    required this.onRetry,
+    this.message = "Couldn't load your lessons.",
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 48, color: DColors.grey),
-            const SizedBox(height: 12),
-            const Text('Could not load your lessons right now.',
-                style: TextStyle(color: DColors.ink)),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: 180,
-              child: DButton(text: 'Try again', onPressed: onRetry),
-            ),
-          ],
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _Fox(size: 80),
+              const SizedBox(height: 14),
+              Text(message, textAlign: TextAlign.center, style: _h2),
+              const SizedBox(height: 6),
+              const Text('Check your connection and try again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: DColors.grey)),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: 180,
+                child: DButton(text: 'Try again', onPressed: onRetry),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
+const _h2 =
+    TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: DColors.ink);
+
+BoxDecoration _card([Color color = Colors.white]) =>
+    BoxDecoration(color: color, borderRadius: BorderRadius.circular(20));
+
 // ─────────────────────────────────────────────────────────────
-// Daily quests — horizontal strip
+// Today: streak, next lesson, daily quests
 // ─────────────────────────────────────────────────────────────
 
-class DailyQuestStrip extends StatefulWidget {
-  final bool isPremium;
-  const DailyQuestStrip({super.key, required this.isPremium});
+class _TodayPanel extends StatefulWidget {
+  final int version;
+  const _TodayPanel({
+    required this.version,
+  });
 
   @override
-  State<DailyQuestStrip> createState() => _DailyQuestStripState();
+  State<_TodayPanel> createState() => _TodayPanelState();
 }
 
-class _DailyQuestStripState extends State<DailyQuestStrip> {
-  late Future<(bool, List<DailyQuest>)> _future;
+class _TodayPanelState extends State<_TodayPanel> {
+  ({bool locked, List<DailyQuest> quests, int streak, int xp})? _day;
+  final Set<String> _visited = {};
+  bool _expanded = false;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _future = OnboardingClient.fetchTodayQuests();
+    _load();
   }
 
-  Future<void> _complete(DailyQuest quest) async {
+  @override
+  void didUpdateWidget(_TodayPanel old) {
+    super.didUpdateWidget(old);
+    if (old.version != widget.version) _load();
+  }
+
+  Future<void> _load() async {
     try {
-      final xp = await OnboardingClient.completeQuest(quest.id);
-      if (!mounted) return;
-      setState(() => _future = OnboardingClient.fetchTodayQuests());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: DColors.green,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          content: Text('Quest complete · +$xp XP',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      final day = await OnboardingClient.fetchToday();
+      if (mounted)
+        setState(() {
+          _day = day;
+          _failed = false;
+        });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
     }
   }
 
+  /// First tap opens the feature; if no event completed it, the
+  /// button then becomes "Mark done".
+  Future<void> _act(DailyQuest q) async {
+    final route = q.actionRoute ?? '';
+    if (route.isNotEmpty && !_visited.contains(q.id)) {
+      await _openActionRoute(context, route);
+      _visited.add(q.id);
+    } else {
+      try {
+        await OnboardingClient.completeQuest(q.id);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text("Couldn't save that. Try again.")));
+        }
+      }
+    }
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<(bool, List<DailyQuest>)>(
-      future: _future,
-      builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: _Shimmer(
-              child: _SkeletonBox(height: 118, radius: 16),
-            ),
-          );
-        }
-        if (!snap.hasData) return const SizedBox(height: 8);
-        final (locked, quests) = snap.data!;
+    final day = _day;
+    const bold = TextStyle(fontWeight: FontWeight.w800, color: DColors.ink);
+    final quests = day?.quests ?? const <DailyQuest>[];
+    final done = quests.where((q) => q.completed).length;
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: const [
-                  Icon(Icons.bolt_rounded, color: DColors.gold, size: 22),
-                  SizedBox(width: 6),
-                  Text(
-                    "Today's Quests",
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: DColors.ink,
-                    ),
-                  ),
+    Widget stat(IconData icon, Color color, String text) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 24),
+            const SizedBox(width: 4),
+            Text(text, style: bold.copyWith(fontSize: 16)),
+          ],
+        );
+
+    return Material(
+      color: Colors.white,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  stat(Icons.local_fire_department_rounded, DColors.gold,
+                      '${day?.streak ?? '-'}'),
+                  stat(
+                      Icons.bolt_rounded, DColors.blue, '${day?.xp ?? '-'} XP'),
+                  stat(Icons.flag_rounded, DColors.green,
+                      'Quests $done/${quests.length}'),
+                  Icon(_expanded ? Icons.expand_less : Icons.expand_more,
+                      color: DColors.grey),
                 ],
               ),
-              const SizedBox(height: 10),
-              if (locked)
-                _QuestLockedCard(
-                  onUnlock: () => _showPremiumSheet(context),
-                )
-              else
-                SizedBox(
-                  height: 118,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: quests.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (context, i) => _QuestCard(
-                      quest: quests[i],
-                      onComplete: () => _complete(quests[i]),
+            ),
+          ),
+          LinearProgressIndicator(
+            value: quests.isEmpty ? 0 : done / quests.length,
+            minHeight: 4,
+            color: DColors.green,
+            backgroundColor: DColors.border,
+          ),
+          if (_expanded) ...[
+            if (_failed)
+              TextButton(
+                  onPressed: _load,
+                  child: const Text("Couldn't load quests. Retry"))
+            else if (day != null && day.locked)
+              const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Text('Daily quests come with Premium.'))
+            else
+              for (final q in quests)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  decoration:
+                      _card(q.completed ? DColors.cardGreen : DColors.scaffold),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor:
+                          q.completed ? DColors.gold : DColors.cardBlue,
+                      child: Icon(
+                        q.completed ? Icons.star_rounded : Icons.redeem_rounded,
+                        color: q.completed ? Colors.white : DColors.blue,
+                      ),
                     ),
+                    title: Text(q.title, style: bold.copyWith(fontSize: 15)),
+                    subtitle: Text(q.completed
+                        ? '${q.xpReward} XP earned'
+                        : 'Reward: ${q.xpReward} XP'),
+                    trailing: q.completed
+                        ? null
+                        : FilledButton(
+                            onPressed: () => _act(q),
+                            child: Text((q.actionRoute ?? '').isNotEmpty &&
+                                    !_visited.contains(q.id)
+                                ? 'Go'
+                                : 'Claim'),
+                          ),
                   ),
                 ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _showPremiumSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _PremiumSheet(
-        onSubscribe: () {
-          Navigator.pop(context);
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => const SubscriptionScreenRazorPay()),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _QuestCard extends StatelessWidget {
-  final DailyQuest quest;
-  final VoidCallback onComplete;
-  const _QuestCard({required this.quest, required this.onComplete});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 250,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: quest.completed ? DColors.cardGreen : DColors.cardBlue,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color:
-              quest.completed ? DColors.green : DColors.blue.withOpacity(0.4),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                quest.completed
-                    ? Icons.check_circle_rounded
-                    : Icons.bolt_rounded,
-                size: 18,
-                color: quest.completed ? DColors.green : DColors.blue,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '+${quest.xpReward} XP',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                  color: quest.completed ? DColors.green : DColors.blue,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            quest.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                fontWeight: FontWeight.w800, color: DColors.ink, fontSize: 14),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            quest.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: DColors.grey, fontSize: 12),
-          ),
-          const Spacer(),
-          if (!quest.completed)
-            GestureDetector(
-              onTap: onComplete,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: DColors.blue,
-                  borderRadius: BorderRadius.circular(10),
-                  border: const Border(
-                      bottom: BorderSide(color: DColors.blueDark, width: 3)),
-                ),
-                child: const Text(
-                  'DONE',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuestLockedCard extends StatelessWidget {
-  final VoidCallback onUnlock;
-  const _QuestLockedCard({required this.onUnlock});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: DColors.lockedFill,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: DColors.border),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.lock_rounded, color: DColors.grey),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Text(
-              'Fresh quests drop every day — Premium only.',
-              style:
-                  TextStyle(color: DColors.grey, fontWeight: FontWeight.w600),
-            ),
-          ),
-          GestureDetector(
-            onTap: onUnlock,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: DColors.gold,
-                borderRadius: BorderRadius.circular(12),
-                border: const Border(
-                    bottom: BorderSide(color: DColors.orange, width: 3)),
-              ),
-              child: const Text('UNLOCK',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w800)),
-            ),
-          ),
+            const SizedBox(height: 12),
+          ],
         ],
       ),
     );
@@ -911,335 +786,454 @@ class _PremiumSheet extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Module — winding "S" path of chunky nodes, joined by drawn lines
+// The path
 // ─────────────────────────────────────────────────────────────
 
-/// Vertical distance between the centers of two consecutive path nodes.
-const double _kNodeRowHeight = 92;
-
-/// Diameter of the chunky node circle (its "top face").
-const double _kNodeDiameter = 66;
-
-/// Extra headroom above the very first node so the "START" bubble never
-/// gets clipped.
-const double _kPathTopPadding = 46;
-
-/// Horizontal winding offsets: center → right → left → center…
-/// (fraction of the available half-width, -1..1)
-const List<double> _kNodeOffsets = [0.0, -0.55, 0.55, -0.35, 0.35];
-
-class _ModuleSection extends StatelessWidget {
-  final OnboardingModule module;
-  final VoidCallback onChanged;
-
-  const _ModuleSection({required this.module, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
-      child: Column(
-        children: [
-          // module banner
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-            decoration: BoxDecoration(
-              color:
-                  module.progress == 1.0 ? DColors.cardGreen : DColors.cardBlue,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  module.progress == 1.0
-                      ? Icons.emoji_events_rounded
-                      : Icons.auto_stories_rounded,
-                  color: module.progress == 1.0 ? DColors.green : DColors.blue,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        module.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          color: DColors.ink,
-                        ),
-                      ),
-                      if (module.description != null)
-                        Text(
-                          module.description!,
-                          style: const TextStyle(
-                              color: DColors.grey, fontSize: 12),
-                        ),
-                    ],
-                  ),
-                ),
-                if (module.progress == 1.0)
-                  const Icon(Icons.check_circle_rounded, color: DColors.green),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          _WindingPath(module: module, onOpen: (l) => _openLesson(context, l)),
-        ],
-      ),
+Future<void> _openLesson(BuildContext context, OnboardingLesson lesson,
+    VoidCallback onChanged) async {
+  if (lesson.requiresPremium) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => _PremiumSheet(onSubscribe: () {
+        Navigator.pop(sheet);
+        Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const SubscriptionScreenRazorPay()));
+      }),
     );
+    return;
   }
-
-  void _openLesson(BuildContext context, OnboardingLesson lesson) async {
-    if (lesson.locked) {
-      if (lesson.requiresPremium) {
-        showModalBottomSheet(
-          context: context,
-          backgroundColor: Colors.transparent,
-          builder: (_) => _PremiumSheet(
-            onSubscribe: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const SubscriptionScreenRazorPay()),
-              );
-            },
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            content: const Text('Finish the previous lesson first 🎯'),
-          ),
-        );
-      }
-      return;
-    }
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => LessonDetailPage(lesson: lesson)),
-    );
-    if (changed == true) onChanged();
-  }
-}
-
-/// Lays the lessons of a module out along the winding "S" curve and paints
-/// the connecting line between each node and the next, based on each
-/// node's actual computed center — so the line always meets the node
-/// exactly, however the offsets/spacing are tuned.
-class _WindingPath extends StatelessWidget {
-  final OnboardingModule module;
-  final void Function(OnboardingLesson lesson) onOpen;
-
-  const _WindingPath({required this.module, required this.onOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    final lessons = module.lessons;
-    if (lessons.isEmpty) return const SizedBox.shrink();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final centers = <Offset>[
-          for (int i = 0; i < lessons.length; i++)
-            Offset(
-              width / 2 +
-                  _kNodeOffsets[i % _kNodeOffsets.length] *
-                      (width / 2 - _kNodeDiameter),
-              _kPathTopPadding + i * _kNodeRowHeight + _kNodeDiameter / 2,
-            ),
-        ];
-        final totalHeight = _kPathTopPadding +
-            (lessons.length - 1) * _kNodeRowHeight +
-            _kNodeDiameter +
-            24;
-
-        return SizedBox(
-          height: totalHeight,
-          width: width,
-          child: Stack(
-            children: [
-              // connecting lines, drawn first so nodes sit on top
-              Positioned.fill(
-                child: CustomPaint(painter: _PathLinePainter(centers: centers)),
-              ),
-              for (int i = 0; i < lessons.length; i++) ...[
-                if (!lessons[i].completed && !lessons[i].locked)
-                  Positioned(
-                    left: (centers[i].dx - 80).clamp(0.0, width - 160),
-                    top: centers[i].dy - _kNodeDiameter / 2 - 44,
-                    width: 160,
-                    child: Center(child: _StartBubble(label: lessons[i].title)),
-                  ),
-                Positioned(
-                  left: centers[i].dx - _kNodeDiameter / 2 - 3,
-                  top: centers[i].dy - _kNodeDiameter / 2 - 3,
-                  child: _PathNode(
-                    lesson: lessons[i],
-                    isCurrent: !lessons[i].completed && !lessons[i].locked,
-                    onTap: () => onOpen(lessons[i]),
-                  ),
-                ),
-              ],
+  // every node opens a preview first, locked ones explain why
+  final start = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: Colors.white,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(lesson.title, textAlign: TextAlign.center, style: _h2),
+            const SizedBox(height: 6),
+            Text(
+                lesson.locked
+                    ? 'Finish the lesson before this one to unlock it.'
+                    : lesson.completed
+                        ? 'Done. A quick review keeps it fresh.'
+                        : 'Pass the quiz to earn ${lesson.xpReward} XP.',
+                style: const TextStyle(color: DColors.grey)),
+            if (!lesson.locked) ...[
+              const SizedBox(height: 18),
+              DButton(
+                  text: lesson.completed ? 'Review' : 'Start',
+                  onPressed: () => Navigator.pop(sheet, true)),
             ],
-          ),
-        );
-      },
-    );
-  }
+          ],
+        ),
+      ),
+    ),
+  );
+  if (start != true || !context.mounted) return;
+  final changed = await Navigator.push<bool>(context,
+      MaterialPageRoute(builder: (_) => LessonDetailPage(lesson: lesson)));
+  if (changed == true) onChanged();
 }
 
-/// Draws a smooth curve through every node center — the "line connecting
-/// the nodes" along the winding path.
-class _PathLinePainter extends CustomPainter {
-  final List<Offset> centers;
-  const _PathLinePainter({required this.centers});
+const _unitColors = [
+  Color(0xFF2F5BFF),
+  Color(0xFF0F9D6E),
+  Color(0xFF7C4DFF),
+  Color(0xFFE8710A),
+];
+const _sway = [0.0, 0.55, 0.8, 0.35, -0.35, -0.8, -0.55];
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (centers.length < 2) return;
+const _rowH = 136.0;
 
-    final linePaint = Paint()
-      ..color = DColors.border
-      ..strokeWidth = 10
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final path = Path()..moveTo(centers.first.dx, centers.first.dy);
-    for (int i = 1; i < centers.length; i++) {
-      final prev = centers[i - 1];
-      final curr = centers[i];
-      final midY = (prev.dy + curr.dy) / 2;
-      // cubic bezier through a shared midpoint keeps the curve smooth
-      // through the S-shape regardless of how far left/right each node sits.
-      path.cubicTo(prev.dx, midY, curr.dx, midY, curr.dx, curr.dy);
-    }
-    canvas.drawPath(path, linePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PathLinePainter oldDelegate) =>
-      oldDelegate.centers != centers;
+String? _premiumLabel(OnboardingModule m) {
+  final paid = m.lessons.where((l) => l.requiresPremium).length;
+  if (paid == 0) return null;
+  final free = m.lessons.length - paid;
+  return free == 0 ? 'Premium' : '$free free';
 }
 
-// ─────────────────────────────────────────────────────────────
-// Chunky 3D path node
-// ─────────────────────────────────────────────────────────────
+class _PremiumTag extends StatelessWidget {
+  final String label;
+  const _PremiumTag(this.label);
 
-class _PathNode extends StatelessWidget {
-  final OnboardingLesson lesson;
-  final bool isCurrent;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+            color: const Color(0xFFFFF1CC),
+            borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.workspace_premium_rounded,
+              size: 14, color: Color(0xFF8A5A00)),
+          const SizedBox(width: 3),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF8A5A00))),
+        ]),
+      );
+}
+
+class _UnitHeader extends StatelessWidget {
+  final int index, count;
+  final OnboardingModule module;
   final VoidCallback onTap;
-
-  const _PathNode({
-    required this.lesson,
-    required this.isCurrent,
+  const _UnitHeader({
+    required this.index,
+    required this.count,
+    required this.module,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Color fill;
-    final Color edge;
-    final IconData icon;
-    final Color iconColor;
+    const white = TextStyle(color: Colors.white, fontWeight: FontWeight.w800);
+    final done = module.lessons.where((l) => l.completed).length;
 
-    if (lesson.completed) {
-      fill = DColors.green;
-      edge = DColors.greenDark;
-      icon = Icons.star_rounded;
-      iconColor = Colors.white;
-    } else if (lesson.locked) {
-      fill = DColors.lockedFill;
-      edge = const Color(0xFFDADADA);
-      icon = Icons.lock_rounded;
-      iconColor = const Color(0xFFAFAFAF);
-    } else {
-      fill = DColors.blue;
-      edge = DColors.blueDark;
-      icon = Icons.star_rounded;
-      iconColor = Colors.white;
-    }
-
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: _kNodeDiameter + 6,
-        height: _kNodeDiameter + 6,
-        child: Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            // bottom "3D" edge
-            Container(
-              width: _kNodeDiameter,
-              height: _kNodeDiameter,
-              decoration: BoxDecoration(color: edge, shape: BoxShape.circle),
-            ),
-            // top face
-            Container(
-              width: _kNodeDiameter,
-              height: _kNodeDiameter - 6,
-              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-              child: Icon(icon, color: iconColor, size: 30),
-            ),
-            if (isCurrent)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: DColors.blue.withOpacity(0.35),
-                          blurRadius: 18,
-                          spreadRadius: 4,
-                        ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Material(
+        color: _unitColors[index % _unitColors.length],
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Text('Unit ${index + 1} of $count',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 12)),
+                      if (_premiumLabel(module) != null) ...[
+                        const SizedBox(width: 8),
+                        _PremiumTag(_premiumLabel(module)!),
                       ],
+                    ]),
+                    Text(module.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: white.copyWith(fontSize: 19)),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: module.progress,
+                      minHeight: 6,
+                      borderRadius: BorderRadius.circular(6),
+                      color: Colors.white,
+                      backgroundColor: Colors.white24,
                     ),
-                  ),
+                    const SizedBox(height: 4),
+                    Text('$done of ${module.lessons.length} lessons done',
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12)),
+                  ],
                 ),
               ),
-          ],
+              const SizedBox(width: 14),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(12)),
+                child: const Row(children: [
+                  Text('Change', style: white),
+                  Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white),
+                ]),
+              ),
+            ]),
+          ),
         ),
       ),
     );
   }
 }
 
-class _StartBubble extends StatelessWidget {
-  final String label;
-  const _StartBubble({required this.label});
+class _Unit extends StatelessWidget {
+  final int index;
+  final OnboardingModule module;
+  final String? currentId;
+  final Key currentKey;
+  final void Function(OnboardingLesson) onOpen;
+  const _Unit({
+    required this.index,
+    required this.module,
+    required this.currentId,
+    required this.currentKey,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: DColors.border, width: 2),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2)),
-        ],
-      ),
-      child: const Text(
-        'START',
-        style: TextStyle(
-          color: DColors.blue,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1,
-          fontSize: 13,
-        ),
-      ),
+    final color = _unitColors[index % _unitColors.length];
+    final lessons = module.lessons;
+    final done = lessons.where((l) => l.completed).length;
+    final finished = lessons.isNotEmpty && done == lessons.length;
+
+    return Column(
+      children: [
+        const SizedBox(height: 40),
+        LayoutBuilder(builder: (context, box) {
+          final mid = box.maxWidth / 2;
+          final swing = mid - 75;
+          // the last point is the trophy
+          final points = [
+            for (int i = 0; i <= lessons.length; i++)
+              Offset(mid + swing * _sway[i % _sway.length], i * _rowH + 34),
+          ];
+          return SizedBox(
+            height: points.length * _rowH,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _Trail(
+                        points, [for (final l in lessons) l.completed], color),
+                  ),
+                ),
+                for (int i = 0; i < lessons.length; i++) ...[
+                  Positioned(
+                    left: points[i].dx - 75,
+                    top: points[i].dy - 34,
+                    width: 150,
+                    child: _Node(
+                      key: lessons[i].id == currentId ? currentKey : null,
+                      lesson: lessons[i],
+                      current: lessons[i].id == currentId,
+                      color: color,
+                      onTap: () => onOpen(lessons[i]),
+                    ),
+                  ),
+                  // fox stands on whichever side has room
+                  if (lessons[i].id == currentId)
+                    Positioned(
+                      left: points[i].dx > mid
+                          ? points[i].dx - 128
+                          : points[i].dx + 56,
+                      top: points[i].dy - 48,
+                      child: const IgnorePointer(
+                        child: Column(children: [
+                          Text('Your turn!',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: DColors.ink)),
+                          _Fox(size: 72),
+                        ]),
+                      ),
+                    ),
+                ],
+                Positioned(
+                  left: points.last.dx - 60,
+                  top: points.last.dy - 34,
+                  width: 120,
+                  child: Column(children: [
+                    CircleAvatar(
+                      radius: 34,
+                      backgroundColor: finished ? DColors.gold : DColors.border,
+                      child: const Icon(Icons.emoji_events_rounded,
+                          size: 36, color: Colors.white),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(finished ? 'Unit mastered' : 'Unit trophy',
+                        style: const TextStyle(
+                            color: DColors.grey, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
+}
+
+/// Solid line for ground covered, dashed for what's ahead.
+class _Trail extends CustomPainter {
+  final List<Offset> points;
+  final List<bool> done;
+  final Color color;
+  _Trail(this.points, this.done, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (int i = 0; i < points.length - 1; i++) {
+      final a = points[i], b = points[i + 1];
+      final half = (b.dy - a.dy) / 2;
+      final path = Path()
+        ..moveTo(a.dx, a.dy)
+        ..cubicTo(a.dx, a.dy + half, b.dx, b.dy - half, b.dx, b.dy);
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..strokeCap = StrokeCap.round
+        ..color = done[i] ? color : const Color(0xFFCDD3DF);
+      if (done[i]) {
+        canvas.drawPath(path, paint);
+        continue;
+      }
+      for (final m in path.computeMetrics()) {
+        for (double s = 0; s < m.length; s += 20) {
+          canvas.drawPath(m.extractPath(s, s + 7), paint);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Trail old) => true;
+}
+
+class _Node extends StatefulWidget {
+  final OnboardingLesson lesson;
+  final bool current;
+  final Color color;
+  final VoidCallback onTap;
+  const _Node({
+    super.key,
+    required this.lesson,
+    required this.current,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  State<_Node> createState() => _NodeState();
+}
+
+class _NodeState extends State<_Node> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.lesson;
+    final face = l.completed
+        ? DColors.gold
+        : widget.current
+            ? widget.color
+            : const Color(0xFFDDE1EA);
+    final edge = Color.lerp(face, Colors.black, 0.22)!;
+    final score = l.quizScore ?? 0;
+    final stars = score >= 100 ? 3 : (score >= 80 ? 2 : 1);
+
+    return Column(
+      children: [
+        Semantics(
+          button: true,
+          label: l.title,
+          child: GestureDetector(
+            onTapDown: (_) => setState(() => _down = true),
+            onTapCancel: () => setState(() => _down = false),
+            onTapUp: (_) {
+              setState(() => _down = false);
+              HapticFeedback.lightImpact();
+              widget.onTap();
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 80),
+              width: 76,
+              height: 68,
+              margin:
+                  EdgeInsets.only(top: _down ? 6 : 0, bottom: _down ? 0 : 6),
+              decoration: BoxDecoration(
+                color: face,
+                border: Border.all(color: Colors.white, width: 3),
+                borderRadius: const BorderRadius.all(Radius.elliptical(38, 34)),
+                boxShadow: [
+                  BoxShadow(color: edge, offset: Offset(0, _down ? 1 : 7)),
+                ],
+              ),
+              child: Icon(
+                l.requiresPremium
+                    ? Icons.workspace_premium_rounded
+                    : l.completed
+                        ? Icons.menu_book_rounded
+                        : widget.current
+                            ? Icons.play_arrow_rounded
+                            : Icons.lock_rounded,
+                size: 36,
+                color:
+                    l.completed || widget.current ? Colors.white : DColors.grey,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (l.completed)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (int i = 0; i < 3; i++)
+                Icon(Icons.star_rounded,
+                    size: 18, color: i < stars ? DColors.gold : DColors.border),
+            ],
+          ),
+        Container(
+          color: DColors.scaffold,
+          child: Text(l.title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: l.locked ? DColors.grey : DColors.ink)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Short confetti burst when a new lesson is completed.
+void _celebrate(BuildContext context) {
+  if (MediaQuery.of(context).disableAnimations) return;
+  HapticFeedback.heavyImpact();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => IgnorePointer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1500),
+        onEnd: () => entry.remove(),
+        builder: (_, t, __) =>
+            CustomPaint(size: Size.infinite, painter: _Confetti(t)),
+      ),
+    ),
+  );
+  Overlay.of(context).insert(entry);
+}
+
+class _Confetti extends CustomPainter {
+  final double t;
+  _Confetti(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (int i = 0; i < 70; i++) {
+      final x = size.width * ((i * 0.618) % 1) + (i.isEven ? 30 : -30) * t;
+      final y = -20 + size.height * t * (0.5 + (i % 7) / 10);
+      final paint = Paint()
+        ..color = [..._unitColors, DColors.gold][i % 5]
+            .withOpacity((1 - t).clamp(0.0, 1.0));
+      canvas.drawRect(Rect.fromLTWH(x, y, 7, 11), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Confetti old) => old.t != t;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1269,9 +1263,8 @@ class _LessonDetailPageState extends State<LessonDetailPage> {
     _content = OnboardingClient.fetchLessonContent(widget.lesson.id);
   }
 
-  /// Called only once, when the user taps Finish on the last question.
-  /// Nothing is graded before this point — the client has no correct
-  /// answers to grade against, by design (see fastapi_onboarding.dart).
+  /// Called once, when the user taps Finish on the last question.
+  /// Nothing is graded before this — the client has no correct answers.
   Future<void> _submit() async {
     setState(() => _submitting = true);
     try {
@@ -1288,8 +1281,7 @@ class _LessonDetailPageState extends State<LessonDetailPage> {
     }
   }
 
-  /// Resets local quiz state so "Try again" replays the quiz instead of
-  /// just leaving the page.
+  /// "Try again" replays the quiz from question 1.
   void _retry() {
     setState(() {
       _result = null;
@@ -1299,19 +1291,19 @@ class _LessonDetailPageState extends State<LessonDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final progress = _result != null ? 1.0 : (_showQuiz ? 0.66 : 0.33);
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: DColors.scaffold,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: DColors.scaffold,
         elevation: 0,
-        // back button
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded,
               color: DColors.ink, size: 26),
           onPressed: () => Navigator.pop(context, false),
         ),
         titleSpacing: 0,
-        // heading
         title: Text(
           widget.lesson.title,
           maxLines: 1,
@@ -1328,11 +1320,16 @@ class _LessonDetailPageState extends State<LessonDetailPage> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: _showQuiz ? 0.66 : 0.33,
-                minHeight: 14,
-                backgroundColor: DColors.border,
-                valueColor: const AlwaysStoppedAnimation(DColors.green),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: progress),
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                builder: (_, v, __) => LinearProgressIndicator(
+                  value: v,
+                  minHeight: 14,
+                  backgroundColor: DColors.border,
+                  valueColor: const AlwaysStoppedAnimation(DColors.green),
+                ),
               ),
             ),
           ),
@@ -1345,12 +1342,16 @@ class _LessonDetailPageState extends State<LessonDetailPage> {
             future: _content,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const _LessonBodySkeleton();
+                return const _Loader('Opening your lesson...');
               }
               if (snap.hasError || !snap.hasData) {
-                return Center(
-                    child: Text(
-                        'Could not load this lesson.\n${snap.error ?? ""}'));
+                return _ErrorState(
+                  message: "Couldn't load this lesson.",
+                  onRetry: () => setState(() {
+                    _content =
+                        OnboardingClient.fetchLessonContent(widget.lesson.id);
+                  }),
+                );
               }
               final content = snap.data!;
 
@@ -1404,13 +1405,16 @@ class _BodyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasAction =
+        lesson.actionRoute != null && lesson.actionRoute!.trim().isNotEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Lesson',
-          style: TextStyle(
-            fontSize: 24,
+        Text(
+          lesson.title,
+          style: const TextStyle(
+            fontSize: 26,
             fontWeight: FontWeight.w800,
             color: DColors.ink,
           ),
@@ -1423,28 +1427,21 @@ class _BodyView extends StatelessWidget {
               children: [
                 if (videoUrl != null && videoUrl!.isNotEmpty)
                   _YoutubeReferenceCard(videoUrl: videoUrl!),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F7F7),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: DColors.border),
-                  ),
-                  child: Text(
-                    body,
-                    style: const TextStyle(
-                        fontSize: 16, height: 1.6, color: DColors.ink),
-                  ),
+                Text(
+                  body,
+                  style: const TextStyle(
+                      fontSize: 17, height: 1.65, color: DColors.ink),
                 ),
-                // NEW: action route button, shown right below the body
-                if (lesson.actionRoute != null) ...[
+                // Dynamic action route button, shown right below the body
+                if (hasAction) ...[
                   const SizedBox(height: 16),
                   DButton(
                     text: lesson.actionLabel ?? 'Try it now',
                     color: DColors.purple,
                     shadow: const Color(0xFFA85CE0),
                     icon: Icons.rocket_launch_rounded,
-                    onPressed: () => Get.toNamed(lesson.actionRoute!),
+                    onPressed: () =>
+                        _openActionRoute(context, lesson.actionRoute),
                   ),
                 ],
               ],
@@ -1461,12 +1458,8 @@ class _BodyView extends StatelessWidget {
   }
 }
 
-/// A tappable thumbnail + "Watch on YouTube" card. Opens the video in the
-/// YouTube app (or browser) via url_launcher rather than embedding a
-/// player, so no extra native setup/webview dependency is required.
-///
-/// pubspec.yaml needs:
-///   url_launcher: ^6.3.0
+/// Tappable thumbnail + "Watch on YouTube" card (opens in the YouTube app
+/// or browser via url_launcher — no embedded player needed).
 class _YoutubeReferenceCard extends StatelessWidget {
   final String videoUrl;
   const _YoutubeReferenceCard({required this.videoUrl});
@@ -1574,8 +1567,7 @@ class _YoutubeReferenceCard extends StatelessWidget {
 
 // ─────────────────────────────────────────────────────────────
 // Quiz — one question at a time, selection only. Nothing is marked
-// right/wrong here; that only happens once Finish submits every
-// answer and the server grades the whole set at once.
+// right/wrong here; grading happens server-side after Finish.
 // ─────────────────────────────────────────────────────────────
 
 class _QuizView extends StatefulWidget {
@@ -1603,19 +1595,15 @@ class _QuizViewState extends State<_QuizView> {
   QuizQuestion get _q => widget.questions[_index];
   bool get _isLast => _index == widget.questions.length - 1;
 
-  /// The answer already recorded for the *current* question, if any —
-  /// so re-visiting a question (or rebuilding) keeps its selection.
   int? get _selected => widget.answers[_q.id];
 
   void _select(int i) {
-    // Just records the choice and re-renders the highlight — no
-    // correctness check happens client-side.
     widget.onAnswer(_q.id, i);
     setState(() {});
   }
 
   void _next() {
-    if (_selected == null) return; // guard: button is disabled anyway
+    if (_selected == null) return;
     if (_isLast) {
       widget.onFinish();
       return;
@@ -1632,7 +1620,6 @@ class _QuizViewState extends State<_QuizView> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // progress dots — filled once a question has a recorded answer
         Row(
           children: [
             for (int i = 0; i < widget.questions.length; i++)
@@ -1782,8 +1769,7 @@ class _QuizOption extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Result — celebration screen + per-question right/wrong breakdown,
-// filled in only once the server has graded the submission.
+// Result — celebration screen + per-question right/wrong breakdown
 // ─────────────────────────────────────────────────────────────
 
 class _ResultView extends StatelessWidget {
@@ -1809,8 +1795,7 @@ class _ResultView extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center, // NEW
-
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const SizedBox(height: 8),
               TweenAnimationBuilder<double>(
@@ -1887,11 +1872,11 @@ class _ResultView extends StatelessWidget {
               ],
               if (result.breakdown.isNotEmpty) ...[
                 const SizedBox(height: 24),
-                Align(
+                const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'Answer review',
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
                         color: DColors.ink),
@@ -1922,8 +1907,7 @@ class _ResultView extends StatelessWidget {
   }
 }
 
-/// One row of the "Answer review" list — shows the question, the option
-/// the user picked, and a right/wrong indicator sourced entirely from the
+/// One row of the "Answer review" list, sourced entirely from the
 /// server's [QuestionResult] for that question id.
 class _ReviewRow extends StatelessWidget {
   final QuizQuestion question;
@@ -1933,10 +1917,13 @@ class _ReviewRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final qr = result.breakdown
-        .where((r) => r.questionId == question.id)
-        .cast<QuestionResult?>()
-        .firstWhere((_) => true, orElse: () => null);
+    QuestionResult? qr;
+    for (final r in result.breakdown) {
+      if (r.questionId == question.id) {
+        qr = r;
+        break;
+      }
+    }
     if (qr == null) return const SizedBox.shrink();
 
     final pickedText =

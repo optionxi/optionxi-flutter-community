@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:optionxi/Components/cust_optionchain_banner.dart';
 import 'package:optionxi/Components/cust_upgrade_to_pro.dart';
+import 'package:optionxi/Main_Frags/home_sections/sec_algo_deploy.dart';
 import 'package:optionxi/Main_Frags/home_sections/sec_backtesting_modern.dart';
 import 'package:optionxi/Main_Frags/home_sections/sec_broker_list.dart';
 import 'package:optionxi/Components/cust_ai_sentiment_section.dart';
+import 'package:optionxi/Main_Frags/home_sections/sec_latest_volume_jump_card.dart';
 import 'package:optionxi/Main_Frags/home_sections/sec_market_glance.dart';
 import 'package:optionxi/Components/cust_market_trend_section.dart';
-import 'package:optionxi/Components/cust_pratice_trading.dart';
+import 'package:optionxi/Main_Frags/home_sections/sec_pratice_trading.dart';
 import 'package:optionxi/Components/cust_tools_chips_markettrend.dart';
 import 'package:optionxi/Components/cust_tools_chips_options.dart';
 import 'package:optionxi/Components/cust_tools_chips_research.dart';
@@ -124,10 +126,12 @@ class _TradingHomeScreenState extends State<TradingHomeScreen>
                         ],
                       ),
                     ),
-                    SizedBox(height: 24),
-                    // LearnOptionXIBanner(),
                     SizedBox(height: 10),
-                    VirtualTradingCard(),
+                    LearnOptionXIBanner(),
+                    SizedBox(height: 10),
+                    PracticeTradingSection(),
+                    SizedBox(height: 10),
+                    LatestVolumeJumpsCard(),
                     SizedBox(height: 8),
                     AlgoNotificationBanner(),
                     // SizedBox(height: 8),
@@ -183,9 +187,9 @@ class _TradingHomeScreenState extends State<TradingHomeScreen>
                     TopTradingTutorsScreen(),
                     LeaderboardWidgetMain(),
                     const SizedBox(height: 24),
-                    GestureDetector(
-                        onTap: () => {Get.toNamed('/deploy-algo')},
-                        child: _buildCtaSection()),
+                    // call site stays exactly as you had it
+                    buildCtaSection(
+                        onGetStarted: () => Get.toNamed('/deploy-algo')),
                     const SizedBox(height: 12),
                     SizedBox(height: 16),
                     ProUpgradeButton(),
@@ -520,266 +524,6 @@ class _TradingHomeScreenState extends State<TradingHomeScreen>
       arguments: {},
     );
     if (mounted) setState(() {});
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  //  CTA SECTION (unchanged)
-  // ─────────────────────────────────────────────────────────────
-
-  Widget _buildCtaSection() {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.07),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.35)
-                : colorScheme.primary.withValues(alpha: 0.08),
-            blurRadius: 32,
-            spreadRadius: 0,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Container(
-                color:
-                    isDark ? const Color(0xFF141418) : const Color(0xFFFAFAFC),
-              ),
-            ),
-            Positioned(
-              top: -30,
-              right: -30,
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      colorScheme.primary
-                          .withValues(alpha: isDark ? 0.18 : 0.10),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: colorScheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              "Infrastructure Ready",
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.primary,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              colorScheme.primary,
-                              colorScheme.secondary,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: [
-                            BoxShadow(
-                              color:
-                                  colorScheme.primary.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.rocket_launch_rounded,
-                          color: Colors.white,
-                          size: 17,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    "Deploy Your Algorithm",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : const Color(0xFF0D0D12),
-                      letterSpacing: -0.4,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    "Professional trading infrastructure built for scale. Connect, configure, and go live in minutes.",
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.45)
-                          : const Color(0xFF6B6B7B),
-                      height: 1.5,
-                      letterSpacing: 0.1,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    height: 1,
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.06)
-                        : Colors.black.withValues(alpha: 0.06),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              colorScheme.primary,
-                              colorScheme.secondary,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: [
-                            BoxShadow(
-                              color:
-                                  colorScheme.primary.withValues(alpha: 0.30),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Text(
-                              "Get Started",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.1,
-                              ),
-                            ),
-                            SizedBox(width: 6),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              color: Colors.white,
-                              size: 14,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Container(
-                        width: 1,
-                        height: 28,
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.08),
-                      ),
-                      const SizedBox(width: 16),
-                      _buildStat(context, "99.9%", "Uptime"),
-                      const SizedBox(width: 12),
-                      Container(
-                        width: 1,
-                        height: 28,
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.08),
-                      ),
-                      const SizedBox(width: 12),
-                      _buildStat(context, "<10ms", "Latency"),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStat(BuildContext context, String value, String label) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : const Color(0xFF0D0D12),
-            letterSpacing: -0.2,
-          ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.35)
-                : const Color(0xFF9B9BAA),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
   }
 
   void gotoSectorWise() {

@@ -103,47 +103,58 @@ class _PortfolioFragmentJournalState extends State<PortfolioFragmentJournal>
 
   @override
   Widget build(BuildContext context) {
-    final content = Column(
-      children: [
-        _Hero(controller: controller, onTap: _showScorecard),
-        _SyncBanner(controller: controller),
-        _Segmented(
-          controller: _tabController,
-          items: [
-            _SegItem(
-              label: 'Open trades',
-              icon: Icons.show_chart_rounded,
-              count: () =>
-                  controller.holdings.length + controller.shortPositions.length,
-            ),
-            _SegItem(
-              label: 'Closed trades',
-              icon: Icons.task_alt_rounded,
-              count: () => controller.tradeHistory.length,
-            ),
-          ],
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
+    final content = NestedScrollView(
+      headerSliverBuilder: (context, innerScrolled) => [
+        SliverToBoxAdapter(
+          child: Column(
             children: [
-              _OpenTradesTab(
-                controller: controller,
-                canManage: _isOwner,
-                onClose: _closeTrade,
-                onEdit: _editTrade,
-              ),
-              _ClosedTradesTab(
-                controller: controller,
-                canManage: _isOwner,
-                onEdit: _editJournal,
-                onOpenAnalytics: _openAnalytics,
-                // onOpenAnalytics: () => (),
-              ),
+              _Hero(controller: controller, onTap: _showScorecard),
+              _SyncBanner(controller: controller),
             ],
           ),
         ),
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _PinnedHeaderDelegate(
+            height: 64, // 54 (pill) + 4 top + 6 bottom margin of _Segmented
+            background: JT.bg(context),
+            child: _Segmented(
+              controller: _tabController,
+              items: [
+                _SegItem(
+                  label: 'Open trades',
+                  icon: Icons.show_chart_rounded,
+                  count: () =>
+                      controller.holdings.length +
+                      controller.shortPositions.length,
+                ),
+                _SegItem(
+                  label: 'Closed trades',
+                  icon: Icons.task_alt_rounded,
+                  count: () => controller.tradeHistory.length,
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _OpenTradesTab(
+            controller: controller,
+            canManage: _isOwner,
+            onClose: _closeTrade,
+            onEdit: _editTrade,
+          ),
+          _ClosedTradesTab(
+            controller: controller,
+            canManage: _isOwner,
+            onEdit: _editJournal,
+            onOpenAnalytics: _openAnalytics,
+          ),
+        ],
+      ),
     );
 
     return Scaffold(
@@ -151,6 +162,36 @@ class _PortfolioFragmentJournalState extends State<PortfolioFragmentJournal>
       body: widget.user != null ? content : SafeArea(child: content),
     );
   }
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+//  Pinned header delegate
+// ═════════════════════════════════════════════════════════════════════════
+
+class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final double height;
+  final Color background;
+  final Widget child;
+  _PinnedHeaderDelegate({
+    required this.height,
+    required this.background,
+    required this.child,
+  });
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      Container(color: background, child: child);
+
+  @override
+  bool shouldRebuild(covariant _PinnedHeaderDelegate old) =>
+      old.height != height ||
+      old.background != background ||
+      old.child != child;
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -1248,10 +1289,30 @@ class _JournalPositionCardState extends State<JournalPositionCard> {
     });
   }
 }
+// import your own: jtPrice
 
-/// "Your plan": a bar from your safety exit (left) to your goal (right) with
-/// a marker showing where the price is now. Same direction for bought and
-/// sold-first trades, so left is always "bad" and right is always "good".
+/// Self-contained palette (no JT dependency for colors).
+class _PB {
+  static const danger = Color(0xFFFF5C7A); // coral
+  static const mid = Color(0xFF8B7CFF); // violet
+  static const goal = Color(0xFF2EE6C5); // aqua
+
+  static bool dark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
+  static Color text(BuildContext c) =>
+      dark(c) ? const Color(0xFFF2F3FA) : const Color(0xFF14161F);
+  static Color muted(BuildContext c) =>
+      dark(c) ? const Color(0xFF8A8FA8) : const Color(0xFF6B708A);
+  static Color track(BuildContext c) =>
+      dark(c) ? Colors.white.withOpacity(0.07) : Colors.black.withOpacity(0.06);
+  static Color border(BuildContext c) =>
+      dark(c) ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.06);
+  static List<Color> card(BuildContext c) => dark(c)
+      ? const [Color(0xFF171A26), Color(0xFF10121B)]
+      : const [Color(0xFFFFFFFF), Color(0xFFF3F4FB)];
+}
+
+/// "Your plan": safety exit (left) -> goal (right), with live price marker.
+/// Same direction for long and short, so left is always "bad", right "good".
 class _PlanBar extends StatelessWidget {
   final double safetyExit;
   final double goal;
@@ -1275,7 +1336,7 @@ class _PlanBar extends StatelessWidget {
     final price = ltp;
     if (price == null) {
       status = 'Waiting for live price';
-      color = JT.text3(context);
+      color = _PB.muted(context);
     } else {
       final raw =
           isShort ? (safetyExit - price) / span : (price - safetyExit) / span;
@@ -1284,123 +1345,227 @@ class _PlanBar extends StatelessWidget {
       final hitGoal = isShort ? price <= goal : price >= goal;
       if (hitSafety) {
         status = 'Safety exit reached';
-        color = JT.loss;
+        color = _PB.danger;
       } else if (hitGoal) {
         status = 'Goal reached';
-        color = JT.profit;
+        color = _PB.goal;
       } else if (pos >= 0.75) {
-        status = 'Close to your goal';
-        color = JT.profit;
+        status = 'Close to goal';
+        color = _PB.goal;
       } else if (pos <= 0.25) {
-        status = 'Close to your safety exit';
-        color = JT.loss;
+        status = 'Close to safety exit';
+        color = _PB.danger;
       } else {
         status = 'On track';
-        color = JT.blue;
+        color = _PB.mid;
       }
     }
 
-    final markerPos = pos; // final copy: safe to use inside the builder below
+    final markerPos = pos;
+    final text = _PB.text(context);
+    final muted = _PB.muted(context);
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: JT.surface2(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: JT.border(context)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: _PB.card(context),
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _PB.border(context)),
       ),
       child: Column(
         children: [
+          // Header
           Row(
             children: [
-              Text('Your plan', style: JT.caption(context, size: 12)),
+              Text(
+                'YOUR PLAN',
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                  color: muted,
+                ),
+              ),
               const Spacer(),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
                 decoration: BoxDecoration(
-                  color: JT.tint(context, color, 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text(status,
-                    style: GoogleFonts.inter(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                              color: color.withOpacity(0.6), blurRadius: 6),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      status,
+                      style: GoogleFonts.inter(
                         fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: color)),
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+
+          // Track
           SizedBox(
-            height: 18,
+            height: 22,
             child: LayoutBuilder(
               builder: (ctx, c) {
                 final w = c.maxWidth;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    Container(
-                      height: 6,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(3),
-                        gradient: LinearGradient(
-                          colors: [
-                            JT.lossBright.withOpacity(0.55),
-                            JT.amber.withOpacity(0.45),
-                            JT.profitBright.withOpacity(0.55),
-                          ],
+                const gradient = LinearGradient(
+                  colors: [_PB.danger, _PB.mid, _PB.goal],
+                );
+                Widget bar(double opacity) => Opacity(
+                      opacity: opacity,
+                      child: Container(
+                        width: w,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          gradient: gradient,
                         ),
                       ),
-                    ),
-                    if (markerPos != null)
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: 0, end: markerPos),
-                        duration: const Duration(milliseconds: 700),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, t, __) => Positioned(
-                          left: (w - 16) * t,
-                          child: Container(
-                            width: 16,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              color: JT.surface(context),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: color, width: 3),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: color.withOpacity(0.35),
-                                  blurRadius: 6,
-                                ),
-                              ],
+                    );
+
+                return TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: markerPos ?? 0),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, t, __) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Base track (dim full gradient)
+                      Positioned(left: 0, top: 7, child: bar(0.18)),
+                      // Filled portion up to marker
+                      if (markerPos != null)
+                        Positioned(
+                          left: 0,
+                          top: 7,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: t.clamp(0.001, 1.0),
+                              child: bar(1),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                      // Marker
+                      if (markerPos != null)
+                        Positioned(
+                          left: (w - 22) * t,
+                          top: 0,
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: color.withOpacity(0.18),
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: color.withOpacity(0.45),
+                                  blurRadius: 12,
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: color, width: 3),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 );
               },
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+
+          // Labels
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Safety exit',
-                      style: JT.caption(context, size: 11, color: JT.loss)),
-                  Text(jtPrice(safetyExit),
-                      style: JT.number(context, size: 12)),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Safety exit',
+                        style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: _PB.danger)),
+                    const SizedBox(height: 2),
+                    Text(jtPrice(safetyExit),
+                        style: GoogleFonts.inter(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: text)),
+                  ],
+                ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('Goal',
-                      style: JT.caption(context, size: 11, color: JT.profit)),
-                  Text(jtPrice(goal), style: JT.number(context, size: 12)),
-                ],
+              if (markerPos != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _PB.track(context),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${(markerPos * 100).round()}% to goal',
+                    style: GoogleFonts.inter(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: muted),
+                  ),
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('Goal',
+                        style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: _PB.goal)),
+                    const SizedBox(height: 2),
+                    Text(jtPrice(goal),
+                        style: GoogleFonts.inter(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: text)),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1409,7 +1574,6 @@ class _PlanBar extends StatelessWidget {
     );
   }
 }
-
 // ═════════════════════════════════════════════════════════════════════════
 //  CLOSED TRADES TAB
 // ═════════════════════════════════════════════════════════════════════════

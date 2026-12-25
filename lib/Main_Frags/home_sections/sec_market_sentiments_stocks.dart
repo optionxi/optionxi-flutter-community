@@ -486,7 +486,7 @@ class _AiPicksPortfolioSectionState extends State<AiPicksPortfolioSection> {
               children: [
                 Expanded(
                   child: Text(
-                    'See trending stocks, and why.',
+                    'Our Stock Picks',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,

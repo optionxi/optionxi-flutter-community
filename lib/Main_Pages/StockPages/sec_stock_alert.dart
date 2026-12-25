@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 // ─────────────────────────────────────────────
-// Data Model
+// Data Model (unchanged)
 // ─────────────────────────────────────────────
 class AlertModel {
   final int id;
@@ -81,7 +81,7 @@ class AlertModel {
 }
 
 // ─────────────────────────────────────────────
-// Supabase Service
+// Supabase Service (unchanged)
 // ─────────────────────────────────────────────
 class AlertsService {
   static final _supabase = Supabase.instance.client;
@@ -95,20 +95,13 @@ class AlertsService {
       final from = (page - 1) * pageSize;
       final to = from + pageSize - 1;
 
-      // final response = await _supabase
-      //     .from('live_scanner')
-      //     .select('*')
-      //     .eq('symbol', symbol.toUpperCase().split('-')[0].split(':')[1])
-      //     .order('created_at', ascending: false)
-      //     .range(from, to);
-
       final response = await _supabase
           .from('live_scanner_v2')
           .select('*')
           .eq('symbol', symbol.toUpperCase())
           .order('created_at', ascending: false)
           .range(from, to);
-      // print("Response for $symbol: $response");
+
       final List<AlertModel> alerts = (response as List)
           .map((item) => AlertModel.fromJson(item as Map<String, dynamic>))
           .toList();
@@ -126,9 +119,7 @@ class AlertsService {
 }
 
 // ─────────────────────────────────────────────
-// Adaptive Color Tokens
-// Resolves all colors from the current theme brightness.
-// Pass _T.of(context) into any widget that needs adaptive colors.
+// Design tokens (match the stock detail page)
 // ─────────────────────────────────────────────
 class _T {
   final bool dark;
@@ -137,262 +128,250 @@ class _T {
   factory _T.of(BuildContext context) =>
       _T(Theme.of(context).brightness == Brightness.dark);
 
-  // Surfaces
-  Color get surface => dark ? const Color(0xFF181B24) : Colors.white;
-  Color get surfaceElevated =>
-      dark ? const Color(0xFF1E222D) : const Color(0xFFF5F7FA);
-  Color get border => dark ? const Color(0xFF262B38) : const Color(0xFFE4E8F0);
-
-  // Text
-  Color get textPrimary =>
-      dark ? const Color(0xFFEDF0F7) : const Color(0xFF111827);
-  Color get textSecondary =>
-      dark ? const Color(0xFF8A91A8) : const Color(0xFF52586B);
-  Color get textMuted =>
-      dark ? const Color(0xFF505670) : const Color(0xFFAAB0C4);
-
-  // Accent (for retry button etc.)
-  Color get accent => dark ? const Color(0xFF6366F1) : const Color(0xFF4F52D9);
-  Color get accentBg =>
-      dark ? const Color(0xFF1A1B3A) : const Color(0xFFEEEFFF);
-  Color get accentBorder =>
-      dark ? const Color(0xFF4244A0) : const Color(0xFFC7C8F5);
-
-  // Bullish
-  Color get bullishFg =>
-      dark ? const Color(0xFF34D399) : const Color(0xFF059669);
-  Color get bullishBg =>
-      dark ? const Color(0xFF0D2B20) : const Color(0xFFF0FDF6);
-  Color get bullishBorder =>
-      dark ? const Color(0xFF1A4535) : const Color(0xFFBBF7D0);
-  Color get bullishTag =>
-      dark ? const Color(0xFF0E3328) : const Color(0xFFDCFCEE);
-
-  // Bearish
-  Color get bearishFg =>
-      dark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
-  Color get bearishBg =>
-      dark ? const Color(0xFF2B0D0D) : const Color(0xFFFFF5F5);
-  Color get bearishBorder =>
-      dark ? const Color(0xFF4A1A1A) : const Color(0xFFFECACA);
-  Color get bearishTag =>
-      dark ? const Color(0xFF331111) : const Color(0xFFFFE4E4);
-
-  // Neutral sentiment
-  Color get neutralFg =>
-      dark ? const Color(0xFF8A91A8) : const Color(0xFF52586B);
-  Color get neutralBg =>
-      dark ? const Color(0xFF181B24) : const Color(0xFFF9FAFB);
-  Color get neutralBorder =>
-      dark ? const Color(0xFF262B38) : const Color(0xFFE4E8F0);
-  Color get neutralTag =>
-      dark ? const Color(0xFF1E222D) : const Color(0xFFF3F4F6);
-
-  // Shimmer
-  Color get shimmerBase =>
-      dark ? const Color(0xFF1E222D) : const Color(0xFFEDF0F7);
-  Color get shimmerHighlight =>
-      dark ? const Color(0xFF2A2F40) : const Color(0xFFDDE2EE);
-
-  // Elevation shadows
-  List<BoxShadow> get cardShadow => dark
-      ? [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ]
-      : [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-        ];
+  Color get surface => dark ? const Color(0xFF111318) : Colors.white;
+  Color get subtle => dark ? const Color(0xFF181B22) : const Color(0xFFF5F6FA);
+  Color get border => dark ? const Color(0xFF1E2128) : const Color(0xFFE8EAF0);
+  Color get text => dark ? const Color(0xFFEEF0F5) : const Color(0xFF0D0F14);
+  Color get sub => dark ? const Color(0xFF8B92A5) : const Color(0xFF6B7280);
+  Color get muted => dark ? const Color(0xFF5A6070) : const Color(0xFF9AA1AF);
+  Color get accent => dark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
+  Color get pos => dark ? const Color(0xFF22C55E) : const Color(0xFF16A34A);
+  Color get neg => dark ? const Color(0xFFEF4444) : const Color(0xFFDC2626);
+  Color get skeleton =>
+      dark ? const Color(0xFF1A1D24) : const Color(0xFFEAECF2);
 }
 
-// ─────────────────────────────────────────────
-// Sentiment Config
-// ─────────────────────────────────────────────
-class _SentimentConfig {
-  final Color fg;
-  final Color bg;
-  final Color border;
-  final Color tag;
+// Plain-language sentiment (no jargon)
+class _Tone {
+  final Color color;
   final IconData icon;
-
-  const _SentimentConfig({
-    required this.fg,
-    required this.bg,
-    required this.border,
-    required this.tag,
-    required this.icon,
-  });
+  final String label;
+  const _Tone(this.color, this.icon, this.label);
 }
 
-_SentimentConfig _resolveSentiment(String? sentiment, _T t) {
+_Tone _toneOf(String? sentiment, _T t) {
   switch (sentiment?.toLowerCase()) {
     case 'bullish':
-      return _SentimentConfig(
-        fg: t.bullishFg,
-        bg: t.bullishBg,
-        border: t.bullishBorder,
-        tag: t.bullishTag,
-        icon: Icons.trending_up_rounded,
-      );
+      return _Tone(t.pos, Icons.north_east_rounded, 'Positive');
     case 'bearish':
-      return _SentimentConfig(
-        fg: t.bearishFg,
-        bg: t.bearishBg,
-        border: t.bearishBorder,
-        tag: t.bearishTag,
-        icon: Icons.trending_down_rounded,
-      );
+      return _Tone(t.neg, Icons.south_east_rounded, 'Negative');
     default:
-      return _SentimentConfig(
-        fg: t.neutralFg,
-        bg: t.neutralBg,
-        border: t.neutralBorder,
-        tag: t.neutralTag,
-        icon: Icons.trending_flat_rounded,
-      );
+      return _Tone(t.muted, Icons.east_rounded, 'Neutral');
   }
 }
 
-// ─────────────────────────────────────────────
-// Shimmer Box Primitive
-// Uses animated gradient stops instead of a GradientTransform to avoid
-// the abstract class override incompatibility.
-// ─────────────────────────────────────────────
-class _ShimmerBox extends StatelessWidget {
-  final double width;
-  final double height;
-  final double radius;
-  final Animation<double> anim;
-  final _T t;
+String _price(double? v) =>
+    v == null ? '--' : '₹${NumberFormat('#,##,##0.00').format(v)}';
 
-  const _ShimmerBox({
-    required this.width,
-    required this.height,
-    required this.radius,
-    required this.anim,
-    required this.t,
-  });
+// ─────────────────────────────────────────────
+// Pulse (simple skeleton animation)
+// ─────────────────────────────────────────────
+class _Pulse extends StatefulWidget {
+  final Widget child;
+  const _Pulse({required this.child});
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: anim,
-      builder: (_, __) {
-        // Slide stops across [0,1] so the highlight sweeps left-to-right.
-        final v = anim.value; // 0 → 1
-        final s0 = (v - 0.4).clamp(0.0, 1.0);
-        final s1 = v.clamp(0.0, 1.0);
-        final s2 = (v + 0.4).clamp(0.0, 1.0);
-        return Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              stops: [s0, s1, s2],
-              colors: [t.shimmerBase, t.shimmerHighlight, t.shimmerBase],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  State<_Pulse> createState() => _PulseState();
 }
 
-// ─────────────────────────────────────────────
-// Shimmer Loader
-// ─────────────────────────────────────────────
-class StockAlertsShimmerLoader extends StatefulWidget {
-  const StockAlertsShimmerLoader({Key? key}) : super(key: key);
-
-  @override
-  State<StockAlertsShimmerLoader> createState() =>
-      _StockAlertsShimmerLoaderState();
-}
-
-class _StockAlertsShimmerLoaderState extends State<StockAlertsShimmerLoader>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _anim;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      duration: const Duration(milliseconds: 1400),
-      vsync: this,
-    )..repeat();
-    _anim = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
-  }
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = _T.of(context);
-    return Column(
-      children: List.generate(3, (_) => _buildCard(t)),
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.45, end: 1.0)
+          .animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+      child: widget.child,
     );
   }
+}
 
-  Widget _buildCard(_T t) {
-    s(double w, double h, double r) =>
-        _ShimmerBox(width: w, height: h, radius: r, anim: _anim, t: t);
+// ─────────────────────────────────────────────
+// Loading skeleton
+// ─────────────────────────────────────────────
+class StockAlertsShimmerLoader extends StatelessWidget {
+  const StockAlertsShimmerLoader({Key? key}) : super(key: key);
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: t.border),
-        boxShadow: t.cardShadow,
+  @override
+  Widget build(BuildContext context) {
+    final t = _T.of(context);
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: t.skeleton,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        );
+
+    return _Pulse(
+      child: Column(
+        children: List.generate(
+          3,
+          (_) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration:
+                      BoxDecoration(color: t.skeleton, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      bar(double.infinity, 12),
+                      const SizedBox(height: 6),
+                      bar(150, 12),
+                      const SizedBox(height: 8),
+                      bar(80, 10),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    bar(60, 12),
+                    const SizedBox(height: 6),
+                    bar(40, 10)
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// One alert row (used inside the section card)
+// ─────────────────────────────────────────────
+class _AlertRow extends StatelessWidget {
+  final AlertModel alert;
+  final DateTime when;
+  final bool showSymbol;
+
+  const _AlertRow({
+    required this.alert,
+    required this.when,
+    this.showSymbol = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _T.of(context);
+    final tone = _toneOf(alert.sentiment, t);
+
+    final pct = alert.pcnt;
+    final pctUp = (pct ?? 0) >= 0;
+    final pctColor = pct == null ? t.muted : (pctUp ? t.pos : t.neg);
+    final pctText =
+        pct == null ? '' : '${pctUp ? '+' : ''}${pct.toStringAsFixed(2)}%';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          s(42, 42, 10),
-          const SizedBox(width: 14),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: tone.color.withOpacity(0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(tone.icon, size: 18, color: tone.color),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [s(72, 14, 4), s(56, 18, 4)],
+                if (showSymbol) ...[
+                  Text(
+                    alert.cleanSymbol,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: t.text,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                ],
+                Text(
+                  alert.description,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: t.text,
+                  ),
                 ),
-                const SizedBox(height: 10),
-                s(double.infinity, 12, 3),
                 const SizedBox(height: 6),
-                s(160, 12, 3),
-                const SizedBox(height: 14),
-                Row(children: [
-                  s(60, 20, 6),
-                  const SizedBox(width: 8),
-                  s(80, 12, 3)
-                ]),
+                Row(
+                  children: [
+                    Text(
+                      tone.label,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: tone.color,
+                      ),
+                    ),
+                    Text(
+                      '  ·  ${timeago.format(when.toLocal())}',
+                      style: TextStyle(fontSize: 11.5, color: t.muted),
+                    ),
+                  ],
+                ),
               ],
             ),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                _price(alert.close),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: t.text,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (pctText.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  pctText,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: pctColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -400,9 +379,7 @@ class _StockAlertsShimmerLoaderState extends State<StockAlertsShimmerLoader>
   }
 }
 
-// ─────────────────────────────────────────────
-// Alert Card
-// ─────────────────────────────────────────────
+// Standalone card version (kept so other pages that list alerts still work)
 class StockAlertSingleItem extends StatelessWidget {
   final AlertModel alert;
   final int index;
@@ -418,427 +395,83 @@ class StockAlertSingleItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = _T.of(context);
-    final cfg = _resolveSentiment(alert.sentiment, t);
-
-    final ltp = alert.close;
-    final pct = alert.pcnt;
-    final pctPositive = (pct ?? 0) >= 0;
-    final pctText = pct != null
-        ? '${pctPositive ? '+' : ''}${pct.toStringAsFixed(2)}%'
-        : '--';
-    final pctColor =
-        pct == null ? t.textMuted : (pctPositive ? t.bullishFg : t.bearishFg);
-
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       decoration: BoxDecoration(
-        color: cfg.bg,
+        color: t.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cfg.border),
-        boxShadow: t.cardShadow,
+        border: Border.all(color: t.border),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          children: [
-            // Left accent bar
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 3,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      cfg.fg.withOpacity(0.9),
-                      cfg.fg.withOpacity(0.25),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Top row: symbol + LTP
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    alert.cleanSymbol,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: t.textPrimary,
-                                      letterSpacing: 0.2,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    alert.description,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: t.textSecondary,
-                                      height: 1.45,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-
-                            // LTP block
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  'LTP',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: t.textMuted,
-                                    letterSpacing: 0.8,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  ltp != null
-                                      ? NumberFormat('#,##,##0.00').format(ltp)
-                                      : '--',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: t.textPrimary,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: pctColor.withOpacity(0.12),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    pctText,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: pctColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // Bottom row: sentiment + time
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            if (alert.sentiment != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: cfg.tag,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: cfg.fg.withOpacity(0.25),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(cfg.icon, size: 11, color: cfg.fg),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      alert.sentiment!.toUpperCase(),
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: cfg.fg,
-                                        letterSpacing: 0.6,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              const SizedBox.shrink(),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.schedule_rounded,
-                                    size: 12, color: t.textMuted),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${timeago.format(alertDatetime.toLocal())}  ·  '
-                                  '${DateFormat('h:mm a').format(alertDatetime.toLocal())}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: t.textMuted,
-                                    letterSpacing: 0.1,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: _AlertRow(alert: alert, when: alertDatetime, showSymbol: true),
     );
   }
 }
 
 // ─────────────────────────────────────────────
-// Error State
+// Empty / error states
 // ─────────────────────────────────────────────
-class _ErrorState extends StatelessWidget {
-  final VoidCallback onRetry;
-  const _ErrorState({required this.onRetry});
+class _MessageState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String body;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
-  @override
-  Widget build(BuildContext context) {
-    final t = _T.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Container(
-        padding: const EdgeInsets.all(28),
-        decoration: BoxDecoration(
-          color: t.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: t.bearishBorder),
-          boxShadow: t.cardShadow,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: t.bearishBg,
-                shape: BoxShape.circle,
-                border: Border.all(color: t.bearishBorder),
-              ),
-              child: Icon(Icons.error_outline_rounded,
-                  size: 24, color: t.bearishFg),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Failed to load alerts',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: t.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Something went wrong. Please try again.',
-              style: TextStyle(fontSize: 13, color: t.textSecondary),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            GestureDetector(
-              onTap: onRetry,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                decoration: BoxDecoration(
-                  color: t.accentBg,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: t.accentBorder),
-                ),
-                child: Text(
-                  'Try again',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: t.accent,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// Empty State
-// ─────────────────────────────────────────────
-class _EmptyState extends StatelessWidget {
-  final String symbol;
-  const _EmptyState({required this.symbol});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = _T.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Container(
-        padding: const EdgeInsets.all(36),
-        decoration: BoxDecoration(
-          color: t.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: t.border),
-          boxShadow: t.cardShadow,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: t.surfaceElevated,
-                shape: BoxShape.circle,
-                border: Border.all(color: t.border),
-              ),
-              child: Icon(Icons.notifications_none_rounded,
-                  size: 28, color: t.textMuted),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'No alerts yet',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: t.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'No scanner alerts found for $symbol.',
-              style: TextStyle(
-                fontSize: 13,
-                color: t.textSecondary,
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// Section Header
-// ─────────────────────────────────────────────
-class _SectionHeader extends StatelessWidget {
-  final int count;
-  final bool showCount;
-  final VoidCallback onViewAll;
-
-  const _SectionHeader({
-    required this.count,
-    required this.showCount,
-    required this.onViewAll,
+  const _MessageState({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.actionLabel,
+    this.onAction,
   });
 
   @override
   Widget build(BuildContext context) {
     final t = _T.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                'Stock Alerts',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: t.textPrimary,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              if (showCount) ...[
-                const SizedBox(width: 10),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: t.bearishFg.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: t.bearishFg.withOpacity(0.25)),
-                  ),
-                  child: Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: t.bearishFg,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: t.subtle, shape: BoxShape.circle),
+            child: Icon(icon, size: 24, color: t.muted),
           ),
-          GestureDetector(
-            onTap: onViewAll,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: t.surfaceElevated,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: t.border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'View all',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: t.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(Icons.chevron_right_rounded,
-                      size: 16, color: t.textMuted),
-                ],
-              ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: t.text,
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, height: 1.45, color: t.sub),
+          ),
+          if (actionLabel != null) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: onAction,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: t.accent,
+                side: BorderSide(color: t.border),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              ),
+              child: Text(
+                actionLabel!,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -846,7 +479,7 @@ class _SectionHeader extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-// Main Widget
+// Section
 // ─────────────────────────────────────────────
 class StockAlertsSectionSub extends StatefulWidget {
   final String symbol;
@@ -859,10 +492,11 @@ class StockAlertsSectionSub extends StatefulWidget {
 }
 
 class _StockAlertsSectionSubState extends State<StockAlertsSectionSub> {
+  static const int _pageSize = 5;
+
   List<AlertModel> alerts = [];
   bool loading = true;
   String? error;
-  int totalCount = 0;
 
   @override
   void initState() {
@@ -871,24 +505,23 @@ class _StockAlertsSectionSubState extends State<StockAlertsSectionSub> {
   }
 
   Future<void> _fetchAlerts() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
     try {
-      setState(() {
-        loading = true;
-        error = null;
-      });
-
       final result = await AlertsService.getAlertsBySymbol(
         widget.symbol,
         page: 1,
-        pageSize: 5,
+        pageSize: _pageSize,
       );
-
+      if (!mounted) return;
       setState(() {
         alerts = result['data'] as List<AlertModel>;
-        totalCount = result['count'] as int;
         loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         error = e.toString();
         loading = false;
@@ -896,43 +529,130 @@ class _StockAlertsSectionSubState extends State<StockAlertsSectionSub> {
     }
   }
 
-  String get _routeSymbol =>
-      widget.symbol.toUpperCase().split('-')[0].split(':')[1];
+  // "NSE:RELIANCE-EQ" -> "RELIANCE"
+  String get _shortSymbol {
+    final s = widget.symbol.toUpperCase();
+    final noPrefix = s.contains(':') ? s.split(':')[1] : s;
+    return noPrefix.split('-')[0];
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionHeader(
-          count: totalCount,
-          showCount: !loading && alerts.isNotEmpty,
-          onViewAll: () =>
-              Navigator.pushNamed(context, '/alerts/$_routeSymbol'),
-        ),
-        if (error != null)
-          _ErrorState(onRetry: _fetchAlerts)
-        else if (loading)
-          const StockAlertsShimmerLoader()
-        else if (alerts.isEmpty)
-          _EmptyState(symbol: widget.symbol)
-        else
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: alerts.length,
-            itemBuilder: (context, index) {
-              final alert = alerts[index];
-              return StockAlertSingleItem(
-                alert: alert,
-                index: index,
-                alertDatetime: DateTime.parse(alert.createdAt),
-              );
-            },
+    final t = _T.of(context);
+
+    Widget body;
+    if (error != null) {
+      body = _MessageState(
+        icon: Icons.cloud_off_rounded,
+        title: "Couldn't load alerts",
+        body: 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: _fetchAlerts,
+      );
+    } else if (loading) {
+      body = const StockAlertsShimmerLoader();
+    } else if (alerts.isEmpty) {
+      body = _MessageState(
+        icon: Icons.notifications_none_rounded,
+        title: 'No alerts yet',
+        body:
+            "When something notable happens with $_shortSymbol, you'll see it here.",
+      );
+    } else {
+      body = Column(
+        children: [
+          for (int i = 0; i < alerts.length; i++) ...[
+            _AlertRow(
+              alert: alerts[i],
+              when: DateTime.tryParse(alerts[i].createdAt) ?? DateTime.now(),
+            ),
+            if (i != alerts.length - 1)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 16,
+                endIndent: 16,
+                color: t.border,
+              ),
+          ],
+        ],
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Recent alerts',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: t.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Notable moves we spotted in $_shortSymbol',
+                  style: TextStyle(fontSize: 12.5, color: t.sub),
+                ),
+              ],
+            ),
           ),
-        const SizedBox(height: 8),
-      ],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: body,
+          ),
+          // Single clear CTA
+          if (!loading && error == null && alerts.length >= _pageSize)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton(
+                  onPressed: () =>
+                      Navigator.pushNamed(context, '/alerts/$_shortSymbol'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: t.accent,
+                    side: BorderSide(color: t.border),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: const [
+                      Text(
+                        'See all alerts',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13.5),
+                      ),
+                      SizedBox(width: 4),
+                      Icon(Icons.arrow_forward_rounded, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 8),
+        ],
+      ),
     );
   }
 }

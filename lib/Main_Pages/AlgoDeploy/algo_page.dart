@@ -7,7 +7,6 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:meilisearch/meilisearch.dart' as meili;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:optionxi/Components/cust_bottom_sheet_beta_alert.dart';
 import 'package:optionxi/Components/cust_contact_us.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -513,9 +512,9 @@ class _AlgoTradingPageState extends State<AlgoTradingPage>
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _init();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      showBetaBottomSheet(context);
-    });
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   showBetaBottomSheet(context);
+    // });
   }
 
   @override

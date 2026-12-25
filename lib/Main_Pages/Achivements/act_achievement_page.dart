@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
-import 'package:optionxi/Components/cust_bottom_sheet_beta_alert.dart';
 import 'package:optionxi/Main_Pages/Achivements/act_leaderboard_achivement.dart';
 import 'package:optionxi/Main_Pages/Achivements/fastapi_achivement.dart';
 import 'package:optionxi/Main_Pages/Achivements/streak_card_loading.dart';
@@ -775,9 +774,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
     // _avatarUrl = user?.photoURL;
     _load();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      showBetaBottomSheet(context);
-    });
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   showBetaBottomSheet(context);
+    // });
   }
 
   Future<void> _load() async {

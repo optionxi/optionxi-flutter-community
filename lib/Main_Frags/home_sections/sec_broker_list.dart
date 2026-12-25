@@ -32,7 +32,8 @@ final List<BrokerData> brokers = const [
   BrokerData(
     name: "Fyers",
     subtitle: "Fyers API",
-    description: "Advanced options & equity trading with real-time data feeds.",
+    description:
+        "Good for options and shares traders who want fast, live market data.",
     accentColor: Color(0xFF2962FF),
     assetImage: "assets/brokers/fyers.png",
     icon: Icons.show_chart_rounded,
@@ -41,52 +42,68 @@ final List<BrokerData> brokers = const [
     name: "Upstox",
     subtitle: "Upstox API",
     description:
-        "Next-gen trading platform with lightning-fast order execution.",
+        "A modern broker known for quick order placement and a simple app.",
     accentColor: Color(0xFF7C3AED),
     assetImage: "assets/brokers/upstox.png",
     icon: Icons.trending_up_rounded,
   ),
   BrokerData(
     name: "Zerodha",
-    subtitle: "Kite Connect API",
-    description: "India's largest broker with robust API infrastructure.",
+    subtitle: "Kite Connect",
+    description:
+        "India's largest broker. Link it if you already trade on Kite.",
     accentColor: Color(0xFFEA4C28),
     assetImage: "assets/brokers/kite.png",
     icon: Icons.account_balance_rounded,
   ),
 ];
 
+// ─── THEME HELPERS ───────────────────────────────────────────────────────────
+
+class _Palette {
+  final bool isDark;
+  const _Palette(this.isDark);
+
+  Color get surface => isDark ? const Color(0xFF151518) : Colors.white;
+  Color get border =>
+      isDark ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.07);
+  Color get title => isDark ? Colors.white : const Color(0xFF111114);
+  Color get body => isDark
+      ? Colors.white.withOpacity(0.62)
+      : const Color(0xFF111114).withOpacity(0.62);
+  Color get muted => isDark
+      ? Colors.white.withOpacity(0.4)
+      : const Color(0xFF111114).withOpacity(0.42);
+  Color get chip => isDark
+      ? Colors.white.withOpacity(0.06)
+      : const Color(0xFF111114).withOpacity(0.045);
+}
+
 // ─── MAIN WIDGET ─────────────────────────────────────────────────────────────
 
 Widget buildBrokerHub(BuildContext context, AnimationController controller) {
-  final theme = Theme.of(context);
-  final isDark = theme.brightness == Brightness.dark;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final p = _Palette(isDark);
 
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _BrokerHubHeader(isDark: isDark),
-      const SizedBox(height: 20),
+      _BrokerHubHeader(p: p),
+      const SizedBox(height: 14),
       SizedBox(
-        height: 220,
-        child: ListView.builder(
+        height: 232,
+        child: ListView.separated(
           physics: const BouncingScrollPhysics(),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           itemCount: brokers.length,
-          itemBuilder: (context, index) {
-            return Padding(
-              padding: EdgeInsets.only(
-                right: index < brokers.length - 1 ? 16 : 0,
-              ),
-              child: _BrokerCard(
-                broker: brokers[index],
-                index: index,
-                controller: controller,
-                isDark: isDark,
-              ),
-            );
-          },
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) => _BrokerCard(
+            broker: brokers[index],
+            index: index,
+            controller: controller,
+            p: p,
+          ),
         ),
       ),
     ],
@@ -96,99 +113,65 @@ Widget buildBrokerHub(BuildContext context, AnimationController controller) {
 // ─── HEADER ──────────────────────────────────────────────────────────────────
 
 class _BrokerHubHeader extends StatelessWidget {
-  final bool isDark;
-
-  const _BrokerHubHeader({required this.isDark});
+  final _Palette p;
+  const _BrokerHubHeader({required this.p});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  // Container(
-                  //   width: 4,
-                  //   height: 20,
-                  //   decoration: BoxDecoration(
-                  //     color: theme.colorScheme.primary,
-                  //     borderRadius: BorderRadius.circular(2),
-                  //   ),
-                  // ),
-                  const SizedBox(width: 14),
-                  Text(
-                    'Broker Hub',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      color: isDark ? Colors.white : const Color(0xFF0D0D0D),
-                    ),
-                  ),
-                ],
+              Text(
+                'Link your broker',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: p.title,
+                ),
               ),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.only(left: 14),
-                child: Text(
-                  'Connect your trading account',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: isDark
-                        ? Colors.white.withOpacity(0.45)
-                        : const Color(0xFF0D0D0D).withOpacity(0.4),
-                    letterSpacing: 0.1,
-                  ),
+              const SizedBox(height: 3),
+              Text(
+                'A broker is where your trades happen. Link yours to see your portfolio here.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: p.muted,
                 ),
               ),
             ],
           ),
         ),
-        GestureDetector(
+        const SizedBox(width: 12),
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => BrokerConnectPage()),
           ),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withOpacity(0.07)
-                  : const Color(0xFF0D0D0D).withOpacity(0.05),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withOpacity(0.1)
-                    : Colors.black.withOpacity(0.08),
-                width: 1,
-              ),
+              color: p.chip,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'View All',
+                  'See all',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? Colors.white.withOpacity(0.75)
-                        : const Color(0xFF0D0D0D).withOpacity(0.65),
-                    letterSpacing: 0.2,
+                    color: p.title,
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 10,
-                  color: isDark
-                      ? Colors.white.withOpacity(0.5)
-                      : Colors.black.withOpacity(0.4),
-                ),
+                Icon(Icons.chevron_right_rounded, size: 16, color: p.body),
               ],
             ),
           ),
@@ -204,13 +187,13 @@ class _BrokerCard extends StatefulWidget {
   final BrokerData broker;
   final int index;
   final AnimationController controller;
-  final bool isDark;
+  final _Palette p;
 
   const _BrokerCard({
     required this.broker,
     required this.index,
     required this.controller,
-    required this.isDark,
+    required this.p,
   });
 
   @override
@@ -218,257 +201,88 @@ class _BrokerCard extends StatefulWidget {
 }
 
 class _BrokerCardState extends State<_BrokerCard> {
-  bool _isPressed = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final broker = widget.broker;
-    final isDark = widget.isDark;
+    final p = widget.p;
 
-    final cardBg = isDark ? const Color(0xFF161616) : Colors.white;
-    final borderColor = isDark
-        ? Colors.white.withOpacity(0.08)
-        : Colors.black.withOpacity(0.06);
-    final subtitleColor =
-        isDark ? Colors.white.withOpacity(0.4) : Colors.black.withOpacity(0.38);
-    // final descColor =
-    //     isDark ? Colors.white.withOpacity(0.6) : Colors.black.withOpacity(0.55);
+    final start = (0.12 * widget.index).clamp(0.0, 0.7);
+    final slideEnd = (start + 0.35).clamp(start + 0.05, 1.0);
+    final fadeEnd = (start + 0.45).clamp(start + 0.05, 1.0);
 
     return SlideTransition(
-      position: Tween<Offset>(
-        begin: const Offset(0.25, 0),
-        end: Offset.zero,
-      ).animate(
-        CurvedAnimation(
-          parent: widget.controller,
-          curve: Interval(
-            (0.12 * widget.index).clamp(0.0, 0.7),
-            (0.12 * widget.index + 0.35).clamp(0.15, 1.0),
-            curve: Curves.easeOutQuart,
-          ),
-        ),
-      ),
+      position: Tween<Offset>(begin: const Offset(0.2, 0), end: Offset.zero)
+          .animate(CurvedAnimation(
+        parent: widget.controller,
+        curve: Interval(start, slideEnd, curve: Curves.easeOutCubic),
+      )),
       child: FadeTransition(
         opacity: CurvedAnimation(
           parent: widget.controller,
-          curve: Interval(
-            (0.12 * widget.index).clamp(0.0, 0.7),
-            (0.12 * widget.index + 0.45).clamp(0.2, 1.0),
-            curve: Curves.easeOut,
-          ),
+          curve: Interval(start, fadeEnd, curve: Curves.easeOut),
         ),
         child: GestureDetector(
-          onTapDown: (_) => setState(() => _isPressed = true),
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
           onTapUp: (_) {
-            setState(() => _isPressed = false);
+            setState(() => _pressed = false);
             _openBroker(context, broker);
           },
-          onTapCancel: () => setState(() => _isPressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
           child: AnimatedScale(
-            scale: _isPressed ? 0.97 : 1.0,
-            duration: const Duration(milliseconds: 120),
+            scale: _pressed ? 0.98 : 1.0,
+            duration: const Duration(milliseconds: 110),
             curve: Curves.easeOut,
             child: Container(
-              width: 268,
+              width: 280,
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: borderColor, width: 1),
-                boxShadow: isDark
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.35),
-                          blurRadius: 24,
-                          spreadRadius: 0,
-                          offset: const Offset(0, 8),
-                        ),
-                      ]
+                color: p.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: p.border),
+                boxShadow: p.isDark
+                    ? null
                     : [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.06),
-                          blurRadius: 20,
-                          spreadRadius: 0,
-                          offset: const Offset(0, 4),
-                        ),
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.03),
-                          blurRadius: 6,
-                          spreadRadius: 0,
-                          offset: const Offset(0, 1),
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
                         ),
                       ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Stack(
-                  children: [
-                    // Accent top bar
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: Container(
-                        height: 3,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              broker.accentColor,
-                              broker.accentColor.withOpacity(0.4),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Subtle accent glow in top-right
-                    Positioned(
-                      top: -30,
-                      right: -30,
-                      child: Container(
-                        width: 100,
-                        height: 100,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              broker.accentColor
-                                  .withOpacity(isDark ? 0.12 : 0.07),
-                              Colors.transparent,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Main content
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Logo + name row
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              // Logo container
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: Colors.black.withOpacity(0.06),
-                                    width: 1,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color:
-                                          broker.accentColor.withOpacity(0.2),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(11),
-                                  child: Image.asset(
-                                    broker.assetImage,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 11),
-                              // Name + subtitle
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      broker.name,
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.4,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0D0D0D),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      broker.subtitle,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: subtitleColor,
-                                        letterSpacing: 0.1,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // Beta pill
-                              _BetaPill(isDark: isDark),
-                            ],
-                          ),
-
-                          // const SizedBox(height: 14),
-
-                          // // Description
-                          // Text(
-                          //   broker.description,
-                          //   maxLines: 2,
-                          //   overflow: TextOverflow.ellipsis,
-                          //   style: TextStyle(
-                          //     fontSize: 12,
-                          //     height: 1.5,
-                          //     color: descColor,
-                          //     fontWeight: FontWeight.w400,
-                          //   ),
-                          // ),
-
-                          const Spacer(),
-
-                          // Feature tags row
-                          Row(
-                            children: [
-                              _FeatureTag(
-                                label: "Secure",
-                                icon: Icons.shield_rounded,
-                                accentColor: broker.accentColor,
-                                isDark: isDark,
-                              ),
-                              const SizedBox(width: 6),
-                              _FeatureTag(
-                                label: "Real-time",
-                                icon: Icons.bolt_rounded,
-                                accentColor: broker.accentColor,
-                                isDark: isDark,
-                              ),
-                              const SizedBox(width: 6),
-                              _FeatureTag(
-                                label: "API",
-                                icon: Icons.api_rounded,
-                                accentColor: broker.accentColor,
-                                isDark: isDark,
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          // Connect button
-                          _ConnectButton(
-                            accentColor: broker.accentColor,
-                            isDark: isDark,
-                            onTap: () => _openBroker(context, broker),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _CardTop(broker: broker, p: p),
+                  const SizedBox(height: 12),
+                  Text(
+                    broker.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        TextStyle(fontSize: 12.5, height: 1.4, color: p.body),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _Perk(label: 'Live prices', p: p),
+                      _Perk(label: 'Your portfolio', p: p),
+                    ],
+                  ),
+                  const Spacer(),
+                  _LinkButton(
+                    label: broker.isConnected
+                        ? 'Manage ${broker.name}'
+                        : 'Link ${broker.name}',
+                    color: broker.accentColor,
+                    outlined: broker.isConnected,
+                    onTap: () => _openBroker(context, broker),
+                  ),
+                ],
               ),
             ),
           ),
@@ -478,81 +292,108 @@ class _BrokerCardState extends State<_BrokerCard> {
   }
 }
 
-// ─── SUBWIDGETS ───────────────────────────────────────────────────────────────
+// ─── CARD PARTS ──────────────────────────────────────────────────────────────
 
-class _BetaPill extends StatelessWidget {
-  final bool isDark;
-
-  const _BetaPill({required this.isDark});
+class _CardTop extends StatelessWidget {
+  final BrokerData broker;
+  final _Palette p;
+  const _CardTop({required this.broker, required this.p});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.06)
-            : Colors.black.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withOpacity(0.1)
-              : Colors.black.withOpacity(0.07),
-          width: 1,
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.black.withOpacity(0.07)),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Image.asset(
+              broker.assetImage,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(
+                broker.icon,
+                size: 22,
+                color: broker.accentColor,
+              ),
+            ),
+          ),
         ),
-      ),
-      child: Text(
-        'BETA',
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
-          color: isDark
-              ? Colors.white.withOpacity(0.45)
-              : Colors.black.withOpacity(0.35),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                broker.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: p.title,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                broker.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: p.muted),
+              ),
+            ],
+          ),
         ),
-      ),
+        _StatusChip(
+          connected: broker.isConnected,
+          color: broker.accentColor,
+          p: p,
+        ),
+      ],
     );
   }
 }
 
-class _FeatureTag extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color accentColor;
-  final bool isDark;
-
-  const _FeatureTag({
-    required this.label,
-    required this.icon,
-    required this.accentColor,
-    required this.isDark,
+class _StatusChip extends StatelessWidget {
+  final bool connected;
+  final Color color;
+  final _Palette p;
+  const _StatusChip({
+    required this.connected,
+    required this.color,
+    required this.p,
   });
 
   @override
   Widget build(BuildContext context) {
+    final dot = connected ? const Color(0xFF16A34A) : p.muted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: accentColor.withOpacity(isDark ? 0.12 : 0.07),
-        borderRadius: BorderRadius.circular(8),
+        color: connected ? dot.withOpacity(0.12) : p.chip,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 11,
-            color: accentColor.withOpacity(0.9),
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 5),
           Text(
-            label,
+            connected ? 'Linked' : 'Not linked',
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: accentColor.withOpacity(0.9),
-              letterSpacing: 0.1,
+              color: connected ? dot : p.body,
             ),
           ),
         ],
@@ -561,15 +402,49 @@ class _FeatureTag extends StatelessWidget {
   }
 }
 
-class _ConnectButton extends StatelessWidget {
-  final Color accentColor;
-  final bool isDark;
+class _Perk extends StatelessWidget {
+  final String label;
+  final _Palette p;
+  const _Perk({required this.label, required this.p});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: p.chip,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_rounded, size: 12, color: p.body),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+              color: p.body,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LinkButton extends StatelessWidget {
+  final String label;
+  final Color color;
+  final bool outlined;
   final VoidCallback onTap;
 
-  const _ConnectButton({
-    required this.accentColor,
-    required this.isDark,
+  const _LinkButton({
+    required this.label,
+    required this.color,
     required this.onTap,
+    this.outlined = false,
   });
 
   @override
@@ -580,40 +455,26 @@ class _ConnectButton extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              accentColor,
-              accentColor.withOpacity(0.85),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: outlined ? Colors.transparent : color,
           borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: accentColor.withOpacity(isDark ? 0.4 : 0.3),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          border: outlined ? Border.all(color: color.withOpacity(0.5)) : null,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Icon(
-              Icons.link_rounded,
-              color: Colors.white,
-              size: 15,
-            ),
-            SizedBox(width: 7),
+          children: [
             Text(
-              'Connect Account',
+              label,
               style: TextStyle(
-                color: Colors.white,
+                color: outlined ? color : Colors.white,
                 fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.1,
+                fontWeight: FontWeight.w600,
               ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              Icons.arrow_forward_rounded,
+              size: 15,
+              color: outlined ? color : Colors.white,
             ),
           ],
         ),
@@ -648,7 +509,7 @@ void _openBroker(BuildContext context, BrokerData broker) {
           child: child,
         );
       },
-      transitionDuration: const Duration(milliseconds: 320),
+      transitionDuration: const Duration(milliseconds: 280),
     ),
   );
 }

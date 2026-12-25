@@ -8,6 +8,10 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart' show DateFormat;
 
+/// Plan accents: solid colors, no gradients -------------------------------
+const _kProColor = Color(0xFF109D58);
+const _kMaxColor = Color(0xFFB45309);
+
 /// Plan model --------------------------------------------------------------
 class _Plan {
   final String id;
@@ -15,7 +19,7 @@ class _Plan {
   final int price;
   final String tagline;
   final IconData icon;
-  final List<Color> colors;
+  final Color color;
   final List<_Feature> features;
   final String? badge;
 
@@ -25,7 +29,7 @@ class _Plan {
     required this.price,
     required this.tagline,
     required this.icon,
-    required this.colors,
+    required this.color,
     required this.features,
     this.badge,
   });
@@ -45,7 +49,7 @@ const _plans = <_Plan>[
     price: 800,
     tagline: 'Never miss a move',
     icon: Icons.workspace_premium_rounded,
-    colors: [Color(0xFF109D58), Color(0xFF25D366)],
+    color: _kProColor,
     badge: 'BEST VALUE',
     features: [
       _Feature(Icons.notifications_active_rounded,
@@ -63,7 +67,7 @@ const _plans = <_Plan>[
     price: 1500,
     tagline: 'Run your own strategies',
     icon: Icons.diamond_rounded,
-    colors: [Color(0xFF7C3AED), Color(0xFFEC4899)],
+    color: _kMaxColor,
     features: [
       _Feature(Icons.memory_rounded, 'Custom algo deployment', highlight: true),
       _Feature(Icons.check_circle_rounded, 'Everything in Pro'),
@@ -75,7 +79,31 @@ const _plans = <_Plan>[
   ),
 ];
 
-/// Animated two-plan upgrade card -----------------------------------------
+/// Theme-derived palette ----------------------------------------------------
+class _Pal {
+  final bool dark;
+  final Color surface;
+  final Color text;
+  const _Pal._(this.dark, this.surface, this.text);
+
+  factory _Pal.of(BuildContext context) {
+    final t = Theme.of(context);
+    final dark = t.brightness == Brightness.dark;
+    return _Pal._(
+      dark,
+      dark ? const Color(0xFF111418) : t.colorScheme.surface,
+      t.colorScheme.onSurface,
+    );
+  }
+
+  Color get textSecondary => text.withOpacity(0.7);
+  Color get textMuted => text.withOpacity(dark ? 0.5 : 0.55);
+  Color get tileFill => text.withOpacity(0.04);
+  Color get tileBorder => text.withOpacity(0.12);
+  Color get shadow => Colors.black.withOpacity(dark ? 0.35 : 0.08);
+}
+
+/// Upgrade card ---------------------------------------------------------------
 class _UpgradeCard extends StatefulWidget {
   /// Called after the user comes back from the subscription screen.
   final VoidCallback onReturn;
@@ -89,7 +117,8 @@ class _UpgradeCardState extends State<_UpgradeCard>
     with TickerProviderStateMixin {
   late final AnimationController _enter;
   late final AnimationController _loop;
-  int _selected = 1; // Max preselected (anchors higher price)
+  // int _selected = 1; // Max preselected (anchors higher price)
+  int _selected = 0;
 
   _Plan get _plan => _plans[_selected];
 
@@ -148,6 +177,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
   @override
   Widget build(BuildContext context) {
     final plan = _plan;
+    final pal = _Pal.of(context);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 450),
@@ -156,13 +186,14 @@ class _UpgradeCardState extends State<_UpgradeCard>
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        color: const Color(0xFF111418),
-        border: Border.all(color: plan.colors.last.withOpacity(0.45)),
+        color: pal.surface,
+        border:
+            Border.all(color: plan.color.withOpacity(pal.dark ? 0.45 : 0.5)),
         boxShadow: [
           BoxShadow(
-            color: plan.colors.last.withOpacity(0.25),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
+            color: pal.shadow,
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -170,11 +201,11 @@ class _UpgradeCardState extends State<_UpgradeCard>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _stagger(0.0, 0.4, _header(plan)),
+          _stagger(0.0, 0.4, _header(plan, pal)),
           const SizedBox(height: 16),
-          _stagger(0.15, 0.55, _planSelector()),
+          _stagger(0.15, 0.55, _planSelector(pal)),
           const SizedBox(height: 16),
-          _stagger(0.3, 0.7, _featureList(plan)),
+          _stagger(0.3, 0.7, _featureList(plan, pal)),
           const SizedBox(height: 18),
           _stagger(0.5, 1.0, _ctaButton(plan)),
           const SizedBox(height: 10),
@@ -184,10 +215,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
             Center(
               child: Text(
                 'Secure payment via Razorpay  •  Cancel anytime',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.45),
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: pal.textMuted, fontSize: 11),
               ),
             ),
           ),
@@ -197,28 +225,16 @@ class _UpgradeCardState extends State<_UpgradeCard>
   }
 
   // Header ------------------------------------------------------------------
-  Widget _header(_Plan plan) {
+  Widget _header(_Plan plan, _Pal pal) {
     return Row(
       children: [
-        AnimatedBuilder(
-          animation: _loop,
-          builder: (_, child) {
-            final pulse = (1 + _wave(_loop.value)) / 2; // 0..1
-            return Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: plan.colors),
-                boxShadow: [
-                  BoxShadow(
-                    color: plan.colors.last.withOpacity(0.25 + 0.3 * pulse),
-                    blurRadius: 10 + 12 * pulse,
-                  ),
-                ],
-              ),
-              child: child,
-            );
-          },
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: plan.color,
+          ),
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
             transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
@@ -231,10 +247,10 @@ class _UpgradeCardState extends State<_UpgradeCard>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Upgrade your plan',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: pal.text,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.2,
@@ -246,10 +262,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                 child: Text(
                   plan.tagline,
                   key: ValueKey(plan.tagline),
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.6),
-                    fontSize: 12.5,
-                  ),
+                  style: TextStyle(color: pal.textSecondary, fontSize: 12.5),
                 ),
               ),
             ],
@@ -260,18 +273,18 @@ class _UpgradeCardState extends State<_UpgradeCard>
   }
 
   // Plan selector -------------------------------------------------------------
-  Widget _planSelector() {
+  Widget _planSelector(_Pal pal) {
     return Row(
       children: [
         for (var i = 0; i < _plans.length; i++) ...[
           if (i > 0) const SizedBox(width: 12),
-          Expanded(child: _planTile(i)),
+          Expanded(child: _planTile(i, pal)),
         ],
       ],
     );
   }
 
-  Widget _planTile(int i) {
+  Widget _planTile(int i, _Pal pal) {
     final p = _plans[i];
     final selected = i == _selected;
 
@@ -291,18 +304,11 @@ class _UpgradeCardState extends State<_UpgradeCard>
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                gradient: selected
-                    ? LinearGradient(
-                        colors:
-                            p.colors.map((c) => c.withOpacity(0.28)).toList(),
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      )
-                    : null,
-                color: selected ? null : Colors.white.withOpacity(0.04),
+                color: selected
+                    ? p.color.withOpacity(pal.dark ? 0.16 : 0.10)
+                    : pal.tileFill,
                 border: Border.all(
-                  color:
-                      selected ? p.colors.last : Colors.white.withOpacity(0.10),
+                  color: selected ? p.color : pal.tileBorder,
                   width: selected ? 1.6 : 1,
                 ),
               ),
@@ -314,7 +320,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                       Text(
                         p.name,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(selected ? 1 : 0.7),
+                          color: pal.text.withOpacity(selected ? 1 : 0.7),
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
                         ),
@@ -330,9 +336,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                               : Icons.circle_outlined,
                           key: ValueKey(selected),
                           size: 18,
-                          color: selected
-                              ? p.colors.last
-                              : Colors.white.withOpacity(0.3),
+                          color: selected ? p.color : pal.text.withOpacity(0.3),
                         ),
                       ),
                     ],
@@ -344,7 +348,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                       Text(
                         '₹${p.price}',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(selected ? 1 : 0.75),
+                          color: pal.text.withOpacity(selected ? 1 : 0.75),
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
                           height: 1,
@@ -355,10 +359,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                         padding: const EdgeInsets.only(bottom: 2),
                         child: Text(
                           '/mo',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.5),
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: pal.textMuted, fontSize: 12),
                         ),
                       ),
                     ],
@@ -374,7 +375,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: p.colors),
+                    color: p.color,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -395,7 +396,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
   }
 
   // Feature list ----------------------------------------------------------------
-  Widget _featureList(_Plan plan) {
+  Widget _featureList(_Plan plan, _Pal pal) {
     return AnimatedSize(
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,
@@ -424,14 +425,14 @@ class _UpgradeCardState extends State<_UpgradeCard>
           key: ValueKey(plan.id),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final f in plan.features) _featureRow(f, plan),
+            for (final f in plan.features) _featureRow(f, plan, pal),
           ],
         ),
       ),
     );
   }
 
-  Widget _featureRow(_Feature f, _Plan plan) {
+  Widget _featureRow(_Feature f, _Plan plan, _Pal pal) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -440,16 +441,16 @@ class _UpgradeCardState extends State<_UpgradeCard>
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: plan.colors.last.withOpacity(f.highlight ? 0.28 : 0.14),
+              color: plan.color.withOpacity(f.highlight ? 0.24 : 0.12),
             ),
-            child: Icon(f.icon, size: 14, color: plan.colors.last),
+            child: Icon(f.icon, size: 14, color: plan.color),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               f.text,
               style: TextStyle(
-                color: Colors.white.withOpacity(f.highlight ? 1 : 0.8),
+                color: pal.text.withOpacity(f.highlight ? 1 : 0.8),
                 fontSize: 13,
                 fontWeight: f.highlight ? FontWeight.w700 : FontWeight.w500,
               ),
@@ -468,14 +469,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(colors: plan.colors),
-        boxShadow: [
-          BoxShadow(
-            color: plan.colors.last.withOpacity(0.35),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        color: plan.color,
       ),
       child: Material(
         color: Colors.transparent,
@@ -492,7 +486,6 @@ class _UpgradeCardState extends State<_UpgradeCard>
                   child: AnimatedBuilder(
                     animation: _loop,
                     builder: (_, __) {
-                      // Band center sweeps from left (-1.5) to right (1.5).
                       final dx = _loop.value * 3 - 1.5;
                       return DecoratedBox(
                         decoration: BoxDecoration(
@@ -501,7 +494,7 @@ class _UpgradeCardState extends State<_UpgradeCard>
                             end: Alignment(dx + 1, 0),
                             colors: [
                               Colors.white.withOpacity(0),
-                              Colors.white.withOpacity(0.22),
+                              Colors.white.withOpacity(0.2),
                               Colors.white.withOpacity(0),
                             ],
                             stops: const [0.35, 0.5, 0.65],
@@ -645,9 +638,7 @@ class _SubStatus {
     return s[0].toUpperCase() + s.substring(1);
   }
 
-  List<Color> get colors => displayName == 'Max'
-      ? const [Color(0xFF7C3AED), Color(0xFFEC4899)]
-      : const [Color(0xFF109D58), Color(0xFF25D366)];
+  Color get color => displayName == 'Max' ? _kMaxColor : _kProColor;
 
   /// Never throws: on any failure the user is treated as "not subscribed"
   /// and just sees the upgrade card (the subscription screen shows the truth).
@@ -698,14 +689,7 @@ class _ActivePlanBanner extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(colors: status.colors),
-        boxShadow: [
-          BoxShadow(
-            color: status.colors.last.withOpacity(0.25),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: status.color,
       ),
       child: Material(
         color: Colors.transparent,
@@ -764,7 +748,7 @@ class _ActivePlanBanner extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(soon ? 0.95 : 0.75),
+                          color: Colors.white.withOpacity(soon ? 0.95 : 0.8),
                           fontSize: 12,
                           fontWeight: soon ? FontWeight.w600 : FontWeight.w500,
                         ),
@@ -773,7 +757,7 @@ class _ActivePlanBanner extends StatelessWidget {
                   ),
                 ),
                 const Icon(Icons.arrow_forward_ios_rounded,
-                    color: Colors.white60, size: 14),
+                    color: Colors.white70, size: 14),
               ],
             ),
           ),

@@ -1836,31 +1836,54 @@ class _Segmented extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget seg(SentimentFilter f, String label, IconData? icon, Color color) {
+    Widget seg(SentimentFilter f, String label, IconData? icon, Color accent) {
       final sel = value == f;
       return Expanded(
         child: GestureDetector(
           onTap: () => onChanged(f),
+          behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               color: sel ? t.card : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: sel ? t.line : Colors.transparent),
+              border: Border.all(
+                color: sel ? t.line : Colors.transparent,
+                width: 1,
+              ),
+              boxShadow: sel
+                  ? [
+                      BoxShadow(
+                        color: t.ink.withOpacity(0.06),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
             ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 16, color: sel ? color : t.inkFaint),
+                  Icon(icon, size: 16, color: sel ? accent : t.inkFaint),
                   const SizedBox(width: 5),
                 ],
-                Text(label,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
-                        color: sel ? t.ink : t.inkSoft)),
+                      fontSize: 13,
+                      fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                      color: sel ? (icon != null ? accent : t.ink) : t.inkSoft,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1874,6 +1897,7 @@ class _Segmented extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.cardAlt,
         borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: t.line),
       ),
       child: Row(children: [
         seg(SentimentFilter.all, 'All', null, t.ink),

@@ -8,11 +8,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:meilisearch/meilisearch.dart' as meili;
-import 'package:optionxi/Components/cust_ai_analyse_btn.dart';
+import 'package:optionxi/Components/cust_stock_action_sheet.dart';
 import 'package:optionxi/DataModels/dm_watchlist_stock.dart';
 import 'package:optionxi/DB_Services/database_read.dart';
 import 'package:optionxi/DB_Services/database_write.dart';
 import 'package:optionxi/Helpers/badge_service_obx.dart';
+import 'package:optionxi/Helpers/browser_lite.dart';
 import 'package:optionxi/Helpers/constants.dart';
 import 'package:optionxi/Main_Pages/StockPages/act_set_alert.dart';
 import 'package:optionxi/PushNotification/notifcation_service.dart';
@@ -22,11 +23,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 /* ════════════════════════════════════════════════════════════
    DESIGN NOTES
    • One goal per screen: Find → Understand → Add to basket.
-   • Every number has a plain-English sentence next to it.
-   • Adding to the basket writes the SAME record as AddToBasketPage
-     (Firebase `virtualbasket_toadd/{uid}`), including the pre-filled
-     profit goal / loss limit / timeframe / reason — all visible and
-     editable in the sheet, nothing is saved blindly.
+   • Tapping a stock opens the SHARED sheet (showStockActionSheet,
+     same one the Watchlist uses): price + one main action
+     (Add to virtual basket) + quick tiles (Chart / Watchlist /
+     Ask AI / Alert) + "learn more".
+   • "Add to virtual basket" opens a SECOND, focused sheet
+     (_BasketSheet) with the pre-filled plan. Nothing is saved blindly.
+   • Adding writes the SAME record as AddToBasketPage
+     (Firebase `virtualbasket_toadd/{uid}`).
    • The basket badge count and "In basket" tags update live from Firebase.
    • INTEGRATION: optionally pass `onOpenBasket`; otherwise the page does
      Get.toNamed(_kBasketRoute) — set that constant to your basket route.
@@ -560,35 +564,77 @@ class _AllSearchPageMeiliState extends State<AllSearchPageMeili>
   }
 
   // ── sheets ──
+  /// Step 1: the shared sheet (understand + choose an action).
   void _showStock(Map<String, dynamic> stock) {
     _focus.unfocus();
+    final raw = '${stock['symbol'] ?? ''}';
+    final name = _symOf(raw);
+    final ltp = _d(stock['ltp']);
+
+    showStockActionSheet(
+      context,
+      data: StockSheetData(
+        symbol: name,
+        company: '${stock['name'] ?? ''}',
+        price: ltp,
+        changePct: _d(stock['percent_change']),
+        prevClose: _has(stock['prev_close']) ? _d(stock['prev_close']) : null,
+        open: _has(stock['open']) ? _d(stock['open']) : null,
+        high: _has(stock['high']) ? _d(stock['high']) : null,
+        low: _has(stock['low']) ? _d(stock['low']) : null,
+        volume: _has(stock['volume']) ? _d(stock['volume']) : null,
+      ),
+      inBasket: _basket.find(raw) != null,
+      isWatchlisted: _isFav(stock),
+      onToggleWatchlist: () => _toggleFav(stock),
+      onAddToBasket: () => _showBasketSheet(stock),
+      onChart: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => BrowserLite_V(
+              "https://in.tradingview.com/chart/?symbol=NSE%3A$name"),
+        ),
+      ),
+      onAskAi: () => Navigator.push(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (_, a, __) => StockAiAnalysisPage(symbol: name),
+          transitionsBuilder: (_, anim, __, child) => SlideTransition(
+            position: Tween(begin: const Offset(0, 1), end: Offset.zero)
+                .animate(
+                    CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+            child: FadeTransition(opacity: anim, child: child),
+          ),
+          transitionDuration: const Duration(milliseconds: 400),
+        ),
+      ),
+      onAlert: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SetAlertPage(
+            stockName: stock['symbol'],
+            segment: stock['type'],
+          ),
+        ),
+      ),
+      onDetails: () =>
+          Get.toNamed('/stocks/${'NSE:' + name.toUpperCase() + '-EQ'}'),
+    );
+  }
+
+  /// Step 2: the focused "plan your practice trade" sheet.
+  void _showBasketSheet(Map<String, dynamic> stock) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetCtx) => _StockSheet(
+      builder: (sheetCtx) => _BasketSheet(
         stock: stock,
-        isFavorite: _isFav(stock),
-        onToggleFav: () => _toggleFav(stock),
-        onSetAlert: () {
-          Navigator.pop(sheetCtx);
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => SetAlertPage(
-                stockName: stock['symbol'],
-                segment: stock['type'],
-              ),
-            ),
-          );
-        },
         onOpenBasket: () {
           Navigator.pop(sheetCtx);
           _openBasket();
         },
-        onOpenDetails: () => Get.toNamed(
-            '/stocks/${'NSE:' + _symOf(stock['symbol']).toUpperCase() + '-EQ'}'),
       ),
     );
   }
@@ -1146,7 +1192,7 @@ class _StockTile extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Stock sheet ─────────────────────────
+// ───────────────────────── Basket sheet (step 2) ─────────────────────────
 const _timeframes = ['Intraday', 'Swing', 'Short Term', 'Long Term'];
 const _reasons = [
   'Technical Breakout',
@@ -1158,36 +1204,26 @@ const _reasons = [
   'Social Media Hype',
 ];
 
-class _StockSheet extends StatefulWidget {
+class _BasketSheet extends StatefulWidget {
   final Map<String, dynamic> stock;
-  final bool isFavorite;
-  final VoidCallback onToggleFav, onSetAlert, onOpenBasket, onOpenDetails;
+  final VoidCallback onOpenBasket;
 
-  const _StockSheet({
-    required this.stock,
-    required this.isFavorite,
-    required this.onToggleFav,
-    required this.onSetAlert,
-    required this.onOpenBasket,
-    required this.onOpenDetails,
-  });
+  const _BasketSheet({required this.stock, required this.onOpenBasket});
 
   @override
-  State<_StockSheet> createState() => _StockSheetState();
+  State<_BasketSheet> createState() => _BasketSheetState();
 }
 
-class _StockSheetState extends State<_StockSheet> {
+class _BasketSheetState extends State<_BasketSheet> {
   final _basket = VirtualBasketStore.instance;
   final _targetC = TextEditingController();
   final _stopC = TextEditingController();
   final _reasonC = TextEditingController();
 
-  late bool _fav;
   bool _isBuy = true;
   int _qty = 1;
   String _timeframe = 'Short Term';
   bool _moreOpen = false;
-  bool _factsOpen = false;
   bool _saving = false;
   bool _saved = false;
   String? _saveError;
@@ -1199,7 +1235,6 @@ class _StockSheetState extends State<_StockSheet> {
   @override
   void initState() {
     super.initState();
-    _fav = widget.isFavorite;
     final e = _basket.find(_raw);
     if (e != null) {
       _isBuy = e.isBuy;
@@ -1329,22 +1364,13 @@ class _StockSheetState extends State<_StockSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.stock;
     final ltp = _ltp;
-    final prev = _d(s['prev_close']);
-    final pct = _d(s['percent_change']);
-    final diff = prev > 0 ? ltp - prev : 0.0;
-    final pos = pct >= 0;
-    final color = pct == 0 ? _C.ink2(context) : (pos ? _C.up : _C.down);
-    final company = '${s['name'] ?? ''}'.trim();
-    final mood =
-        pct > 0 ? 'Rising today' : (pct < 0 ? 'Falling today' : 'Flat today');
-    final change = prev > 0
-        ? '${diff >= 0 ? 'Up' : 'Down'} ${_money(diff.abs())} (${pct.abs().toStringAsFixed(2)}%) since yesterday’s close'
-        : 'Yesterday’s price isn’t available yet';
+    final pct = _d(widget.stock['percent_change']);
+    final color = pct == 0 ? _C.ink2(context) : (pct > 0 ? _C.up : _C.down);
+    final company = '${widget.stock['name'] ?? ''}'.trim();
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.9,
+      initialChildSize: 0.88,
       minChildSize: 0.5,
       maxChildSize: 0.96,
       expand: false,
@@ -1361,7 +1387,8 @@ class _StockSheetState extends State<_StockSheet> {
                 controller: controller,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+                padding: EdgeInsets.fromLTRB(
+                    18, 10, 18, 16 + MediaQuery.of(context).viewInsets.bottom),
                 children: [
                   Center(
                     child: Container(
@@ -1373,8 +1400,9 @@ class _StockSheetState extends State<_StockSheet> {
                           borderRadius: BorderRadius.circular(2)),
                     ),
                   ),
+                  // compact header: who + price
                   Row(children: [
-                    _Logo(symbol: _name, size: 50),
+                    _Logo(symbol: _name, size: 44),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -1383,16 +1411,36 @@ class _StockSheetState extends State<_StockSheet> {
                           Text(_name,
                               style: TextStyle(
                                   color: _C.ink(context),
-                                  fontSize: 21,
+                                  fontSize: 18,
                                   fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5)),
-                          if (company.isNotEmpty &&
-                              company.toUpperCase() != _name.toUpperCase())
-                            Text(company,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                  letterSpacing: -0.4)),
+                          Row(children: [
+                            Text(_money(ltp),
                                 style: TextStyle(
-                                    color: _C.ink2(context), fontSize: 12.5)),
+                                    color: _C.ink(context),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(width: 8),
+                            Text(
+                                '${pct >= 0 ? '+' : '−'}${pct.abs().toStringAsFixed(2)}%',
+                                style: TextStyle(
+                                    color: color,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700)),
+                            if (company.isNotEmpty &&
+                                company.toUpperCase() !=
+                                    _name.toUpperCase()) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(company,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: _C.ink2(context),
+                                        fontSize: 11.5)),
+                              ),
+                            ],
+                          ]),
                         ],
                       ),
                     ),
@@ -1401,140 +1449,7 @@ class _StockSheetState extends State<_StockSheet> {
                         onTap: () => Navigator.pop(context)),
                   ]),
                   const SizedBox(height: 16),
-                  _Reveal(
-                    index: 0,
-                    child: _Card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            Text('Price right now',
-                                style: TextStyle(
-                                    color: _C.ink2(context),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600)),
-                            const Spacer(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 9, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: pct == 0
-                                    ? _C.soft(context)
-                                    : _C.tint(color, context),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                        pct == 0
-                                            ? Icons.remove_rounded
-                                            : (pos
-                                                ? Icons.trending_up_rounded
-                                                : Icons.trending_down_rounded),
-                                        size: 14,
-                                        color: color),
-                                    const SizedBox(width: 4),
-                                    Text(mood,
-                                        style: TextStyle(
-                                            color: color,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800)),
-                                  ]),
-                            ),
-                          ]),
-                          const SizedBox(height: 6),
-                          TweenAnimationBuilder<double>(
-                            tween: Tween(begin: ltp * 0.97, end: ltp),
-                            duration: const Duration(milliseconds: 650),
-                            curve: Curves.easeOutCubic,
-                            builder: (_, v, __) => Text(_money(v),
-                                style: TextStyle(
-                                    color: _C.ink(context),
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -1,
-                                    height: 1.1)),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(change,
-                              style: TextStyle(
-                                  color: color,
-                                  fontSize: 12.5,
-                                  height: 1.35,
-                                  fontWeight: FontWeight.w600)),
-                          if (_has(s['low']) && _has(s['high'])) ...[
-                            const SizedBox(height: 18),
-                            _DayRange(
-                                low: _d(s['low']),
-                                high: _d(s['high']),
-                                price: ltp),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _Reveal(index: 2, child: _basketCard(context, ltp)),
-                  const SizedBox(height: 14),
-                  _Reveal(
-                    index: 3,
-                    child: Row(children: [
-                      Expanded(
-                        child: _Action(
-                          icon: _fav
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
-                          label: _fav ? 'Watchlisted' : 'Watchlist',
-                          color: _C.mark,
-                          active: _fav,
-                          onTap: () {
-                            setState(() => _fav = !_fav);
-                            widget.onToggleFav();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _Action(
-                          icon: Icons.notifications_active_outlined,
-                          label: 'Alert me',
-                          color: _C.bell,
-                          onTap: widget.onSetAlert,
-                        ),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(height: 10),
-                  _Reveal(
-                    index: 4,
-                    child: AiAnalyseButton(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          PageRouteBuilder(
-                            pageBuilder: (_, a, __) =>
-                                StockAiAnalysisPage(symbol: _name),
-                            transitionsBuilder: (_, anim, __, child) =>
-                                SlideTransition(
-                              position: Tween(
-                                      begin: const Offset(0, 1),
-                                      end: Offset.zero)
-                                  .animate(CurvedAnimation(
-                                      parent: anim,
-                                      curve: Curves.easeOutCubic)),
-                              child:
-                                  FadeTransition(opacity: anim, child: child),
-                            ),
-                            transitionDuration:
-                                const Duration(milliseconds: 400),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _Reveal(index: 5, child: _facts(context)),
+                  _Reveal(index: 0, child: _basketCard(context, ltp)),
                 ],
               ),
             ),
@@ -1900,111 +1815,33 @@ class _StockSheetState extends State<_StockSheet> {
                   color: sideColor, fontSize: 17, fontWeight: FontWeight.w900)),
         ]),
         const SizedBox(height: 10),
-        Row(children: [
-          _Secondary(
-              label: 'Details',
-              icon: Icons.candlestick_chart_rounded,
-              onTap: widget.onOpenDetails),
-          const SizedBox(width: 10),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              transitionBuilder: (c, a) => FadeTransition(
-                opacity: a,
-                child: ScaleTransition(
-                    scale: Tween(begin: 0.96, end: 1.0).animate(a), child: c),
-              ),
-              child: _saved
-                  ? _Primary(
-                      key: const ValueKey('open'),
-                      label: 'Open basket',
-                      icon: Icons.shopping_basket_rounded,
-                      color: _C.up,
-                      onTap: widget.onOpenBasket)
-                  : _Primary(
-                      key: ValueKey('add$_saving'),
-                      label: _saving
-                          ? 'Saving…'
-                          : (inBasket
-                              ? 'Update virtual basket'
-                              : 'Add to virtual basket'),
-                      icon: _saving
-                          ? null
-                          : (inBasket
-                              ? Icons.sync_rounded
-                              : Icons.add_shopping_cart_rounded),
-                      onTap: _saving ? null : _save),
-            ),
-          ),
-        ]),
-      ]),
-    );
-  }
-
-  Widget _facts(BuildContext context) {
-    final s = widget.stock;
-    return Container(
-      decoration: BoxDecoration(
-        color: _C.card(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _C.line(context)),
-      ),
-      child: Column(children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => setState(() => _factsOpen = !_factsOpen),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              Icon(Icons.info_outline_rounded,
-                  size: 18, color: _C.ink2(context)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text("Today's numbers, explained",
-                    style: TextStyle(
-                        color: _C.ink(context),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700)),
-              ),
-              AnimatedRotation(
-                turns: _factsOpen ? 0.5 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: Icon(Icons.keyboard_arrow_down_rounded,
-                    color: _C.ink2(context)),
-              ),
-            ]),
-          ),
-        ),
-        AnimatedSize(
+        AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-          alignment: Alignment.topCenter,
-          child: _factsOpen
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                  child: Column(children: [
-                    _Fact('Opened at', 'Price when the market opened today',
-                        _moneyOrDash(s['open'])),
-                    _Fact(
-                        'Yesterday closed at',
-                        'Price at the end of the last trading day',
-                        _moneyOrDash(s['prev_close'])),
-                    _Fact("Today's lowest", 'Cheapest price so far today',
-                        _moneyOrDash(s['low']),
-                        color: _C.down),
-                    _Fact(
-                        "Today's highest",
-                        'Most expensive price so far today',
-                        _moneyOrDash(s['high']),
-                        color: _C.up),
-                    _Fact(
-                        'Shares traded',
-                        'How many shares changed hands today (L = lakh, Cr = crore)',
-                        _shares(s['volume']),
-                        last: true),
-                  ]),
-                )
-              : const SizedBox(width: double.infinity),
+          transitionBuilder: (c, a) => FadeTransition(
+            opacity: a,
+            child: ScaleTransition(
+                scale: Tween(begin: 0.96, end: 1.0).animate(a), child: c),
+          ),
+          child: _saved
+              ? _Primary(
+                  key: const ValueKey('open'),
+                  label: 'Open basket',
+                  icon: Icons.shopping_basket_rounded,
+                  color: _C.up,
+                  onTap: widget.onOpenBasket)
+              : _Primary(
+                  key: ValueKey('add$_saving'),
+                  label: _saving
+                      ? 'Saving…'
+                      : (inBasket
+                          ? 'Update virtual basket'
+                          : 'Add to virtual basket'),
+                  icon: _saving
+                      ? null
+                      : (inBasket
+                          ? Icons.sync_rounded
+                          : Icons.add_shopping_cart_rounded),
+                  onTap: _saving ? null : _save),
         ),
       ]),
     );
@@ -2257,35 +2094,6 @@ class _Primary extends StatelessWidget {
       );
 }
 
-class _Secondary extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  const _Secondary(
-      {required this.label, required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _C.accent.withOpacity(0.5), width: 1.4),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 18, color: _C.accent),
-            const SizedBox(width: 6),
-            Text(label,
-                style: const TextStyle(
-                    color: _C.accent,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800)),
-          ]),
-        ),
-      );
-}
-
 class _Pill extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -2357,52 +2165,56 @@ class _MoverTabs extends StatelessWidget {
         final c = tabs[selected].color;
         return SizedBox(
           height: 40,
-          child: Stack(children: [
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              left: w * selected,
-              top: 0,
-              bottom: 0,
-              width: w,
-              child: AnimatedContainer(
+          child: Stack(
+            fit: StackFit.expand, // <- forces Row to full 40px height
+            children: [
+              AnimatedPositioned(
                 duration: const Duration(milliseconds: 260),
-                decoration: BoxDecoration(
-                  color: c.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(10),
+                curve: Curves.easeOutCubic,
+                left: w * selected,
+                top: 0,
+                bottom: 0,
+                width: w,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 260),
+                  decoration: BoxDecoration(
+                    color: c.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
-            ),
-            Row(
-              children: List.generate(n, (i) {
-                final sel = i == selected;
-                final col = tabs[i].color;
-                return Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onSelect(i),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(tabs[i].icon,
-                            size: 14, color: sel ? col : _C.ink3(context)),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(tabs[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: sel ? col : _C.ink2(context),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800)),
-                        ),
-                      ],
+              Row(
+                children: List.generate(n, (i) {
+                  final sel = i == selected;
+                  final col = tabs[i].color;
+                  return Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onSelect(i),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Icon(tabs[i].icon,
+                              size: 14, color: sel ? col : _C.ink3(context)),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(tabs[i].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: sel ? col : _C.ink2(context),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              }),
-            ),
-          ]),
+                  );
+                }),
+              ),
+            ],
+          ),
         );
       }),
     );
@@ -2480,84 +2292,6 @@ class _Guide extends StatelessWidget {
         ]),
       ),
     );
-  }
-}
-
-class _DayRange extends StatelessWidget {
-  final double low, high, price;
-  const _DayRange({required this.low, required this.high, required this.price});
-
-  @override
-  Widget build(BuildContext context) {
-    final span = high - low;
-    final pos = span <= 0 ? 0.5 : ((price - low) / span).clamp(0.0, 1.0);
-
-    Widget end(String l, String v, CrossAxisAlignment a) => Column(
-          crossAxisAlignment: a,
-          children: [
-            Text(l, style: TextStyle(color: _C.ink3(context), fontSize: 10.5)),
-            Text(v,
-                style: TextStyle(
-                    color: _C.ink(context),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700)),
-          ],
-        );
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text("Today's price range",
-          style: TextStyle(
-              color: _C.ink2(context),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600)),
-      const SizedBox(height: 10),
-      TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: pos.toDouble()),
-        duration: const Duration(milliseconds: 700),
-        curve: Curves.easeOutCubic,
-        builder: (_, p, __) => LayoutBuilder(builder: (_, box) {
-          final w = box.maxWidth;
-          return SizedBox(
-            height: 16,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.centerLeft,
-              children: [
-                Container(
-                    height: 6,
-                    decoration: BoxDecoration(
-                        color: _C.soft(context),
-                        borderRadius: BorderRadius.circular(3))),
-                Container(
-                    height: 6,
-                    width: w * p,
-                    decoration: BoxDecoration(
-                        color: _C.accent.withOpacity(0.55),
-                        borderRadius: BorderRadius.circular(3))),
-                Positioned(
-                  left: (w - 16) * p,
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: _C.accent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: _C.card(context), width: 2.5),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
-      ),
-      const SizedBox(height: 8),
-      Row(children: [
-        end('Lowest', _money(low), CrossAxisAlignment.start),
-        const Spacer(),
-        end('Highest', _money(high), CrossAxisAlignment.end),
-      ]),
-    ]);
   }
 }
 
@@ -2654,83 +2388,6 @@ class _Stepper extends StatelessWidget {
       btn(Icons.add_rounded, value < 10000 ? () => onChanged(value + 1) : null),
     ]);
   }
-}
-
-class _Action extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool active;
-  final VoidCallback onTap;
-  const _Action({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.active = false,
-  });
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            color: color.withOpacity(active ? 0.16 : 0.08),
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: color.withOpacity(active ? 0.55 : 0.28)),
-          ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 17, color: color),
-            const SizedBox(width: 7),
-            Text(label,
-                style: TextStyle(
-                    color: color, fontSize: 13, fontWeight: FontWeight.w700)),
-          ]),
-        ),
-      );
-}
-
-class _Fact extends StatelessWidget {
-  final String label, caption, value;
-  final Color? color;
-  final bool last;
-  const _Fact(this.label, this.caption, this.value,
-      {this.color, this.last = false});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          border:
-              last ? null : Border(bottom: BorderSide(color: _C.line(context))),
-        ),
-        child: Row(children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: TextStyle(
-                        color: _C.ink(context),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text(caption,
-                    style: TextStyle(
-                        color: _C.ink3(context), fontSize: 10.5, height: 1.3)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(value,
-              style: TextStyle(
-                  color: color ?? _C.ink(context),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800)),
-        ]),
-      );
 }
 
 class _Label extends StatelessWidget {

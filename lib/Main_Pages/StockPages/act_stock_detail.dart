@@ -2,7 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:optionxi/Components/cust_ai_analyse_btn.dart';
 import 'package:optionxi/DataModels/dm_converter.dart';
 import 'package:optionxi/Helpers/constants.dart';
 import 'package:optionxi/Helpers/volume_formater.dart';
@@ -19,46 +18,92 @@ import 'package:optionxi/DataModels/sample_stock_symbols.dart';
 import 'package:optionxi/Theme/theme_controller.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// ─── Design Tokens ────────────────────────────────────────────────────────────
+// ─── Design tokens ────────────────────────────────────────────────────────────
 
-class _AppTokens {
-  // Radii
-  static const double radiusSm = 8;
-  static const double radiusMd = 12;
-  static const double radiusLg = 16;
-  static const double radiusXl = 20;
+class _C {
+  final bool dark;
+  const _C(this.dark);
 
-  // Light palette
-  static const Color lightBg = Color(0xFFF5F6FA);
-  static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightBorder = Color(0xFFE8EAF0);
-  static const Color lightText = Color(0xFF0D0F14);
-  static const Color lightSubtext = Color(0xFF6B7280);
-  static const Color lightTertiary = Color(0xFFB0B7C3);
-  static const Color lightAccent = Color(0xFF2563EB);
-
-  // Dark palette
-  static const Color darkBg = Color(0xFF0A0C10);
-  static const Color darkSurface = Color(0xFF111318);
-  static const Color darkBorder = Color(0xFF1E2128);
-  static const Color darkText = Color(0xFFEEF0F5);
-  static const Color darkSubtext = Color(0xFF8B92A5);
-  static const Color darkTertiary = Color(0xFF3D4351);
-  static const Color darkAccent = Color(0xFF3B82F6);
-
-  // Semantic
-  static const Color bullGreen = Color(0xFF16A34A);
-  static const Color bullGreenDark = Color(0xFF22C55E);
-  static const Color bullGreenBg = Color(0xFF052E16);
-  static const Color bullGreenBgLight = Color(0xFFDCFCE7);
-
-  static const Color bearRed = Color(0xFFDC2626);
-  static const Color bearRedDark = Color(0xFFEF4444);
-  static const Color bearRedBg = Color(0xFF450A0A);
-  static const Color bearRedBgLight = Color(0xFFFEE2E2);
+  Color get bg => dark ? const Color(0xFF0A0C10) : const Color(0xFFF5F6FA);
+  Color get surface => dark ? const Color(0xFF111318) : Colors.white;
+  Color get subtle => dark ? const Color(0xFF181B22) : const Color(0xFFF5F6FA);
+  Color get border => dark ? const Color(0xFF1E2128) : const Color(0xFFE8EAF0);
+  Color get text => dark ? const Color(0xFFEEF0F5) : const Color(0xFF0D0F14);
+  Color get sub => dark ? const Color(0xFF8B92A5) : const Color(0xFF6B7280);
+  Color get muted => dark ? const Color(0xFF5A6070) : const Color(0xFF9AA1AF);
+  Color get accent => dark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
+  Color get pos => dark ? const Color(0xFF22C55E) : const Color(0xFF16A34A);
+  Color get neg => dark ? const Color(0xFFEF4444) : const Color(0xFFDC2626);
+  Color get posBg => dark ? const Color(0xFF0B2A18) : const Color(0xFFDCFCE7);
+  Color get negBg => dark ? const Color(0xFF331212) : const Color(0xFFFEE2E2);
+  Color get amber => const Color(0xFFF59E0B);
+  Color get skeleton =>
+      dark ? const Color(0xFF1A1D24) : const Color(0xFFEAECF2);
+  Color get skeletonHi =>
+      dark ? const Color(0xFF262B36) : const Color(0xFFF7F8FC);
 }
 
-// ─── Controller (unchanged logic, cleaned up) ─────────────────────────────────
+String _rs(double v) => '₹${NumberFormat('#,##,##0.00').format(v)}';
+
+// "NSE:RELIANCE-EQ" -> "RELIANCE"
+String _sym(String s) => s.split(':').last.split('-').first;
+
+// ─── Plain-English "quick read" model ─────────────────────────────────────────
+
+enum _Mood { good, bad, caution }
+
+class _Check {
+  final _Mood mood;
+  final String text;
+  const _Check(this.mood, this.text);
+}
+
+class _AvgRow {
+  final String label;
+  final double? value;
+  const _AvgRow(this.label, this.value);
+}
+
+class _Read {
+  final String headline;
+  final String blurb;
+  final Color color;
+  final List<_Check> checks;
+  const _Read(this.headline, this.blurb, this.color, this.checks);
+}
+
+// ─── Moving-average helpers ───────────────────────────────────────────────────
+
+class AvgPoint {
+  final DateTime date;
+  final double value;
+  const AvgPoint(this.date, this.value);
+}
+
+List<AvgPoint> _smaSeries(List<ChartData> d, int n) {
+  final out = <AvgPoint>[];
+  double sum = 0;
+  for (var i = 0; i < d.length; i++) {
+    sum += d[i].close;
+    if (i >= n) sum -= d[i - n].close;
+    if (i >= n - 1) out.add(AvgPoint(d[i].date, sum / n));
+  }
+  return out;
+}
+
+List<AvgPoint> _emaSeries(List<ChartData> d, int n) {
+  if (d.length < n) return [];
+  final k = 2 / (n + 1);
+  double e = d.take(n).map((x) => x.close).reduce((a, b) => a + b) / n;
+  final out = <AvgPoint>[AvgPoint(d[n - 1].date, e)];
+  for (var i = n; i < d.length; i++) {
+    e = d[i].close * k + e * (1 - k);
+    out.add(AvgPoint(d[i].date, e));
+  }
+  return out;
+}
+
+// ─── Controller (logic unchanged) ─────────────────────────────────────────────
 
 class StockController extends GetxController {
   final supabase = Supabase.instance.client;
@@ -68,6 +113,8 @@ class StockController extends GetxController {
   final errorMessage = ''.obs;
   final stock = Rx<StockModel?>(null);
   final showVolume = false.obs;
+  final showSma = false.obs;
+  final showEma = false.obs;
   final chartData = <ChartData>[].obs;
   final selectedTimeframe = '3M'.obs;
   final indicators = Rx<IndicatorModel?>(null);
@@ -212,563 +259,1214 @@ class StockDetailPage extends StatefulWidget {
   State<StockDetailPage> createState() => _StockDetailPageState();
 }
 
-class _StockDetailPageState extends State<StockDetailPage>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _StockDetailPageState extends State<StockDetailPage> {
   final StockController _ctrl = Get.put(StockController());
   final ThemeController _theme = Get.put(ThemeController());
+  final ScrollController _scroll = ScrollController();
+  bool _showTitle = false;
+
+  static const _smaColor = Color(0xFFF59E0B);
+  static const _emaColor = Color(0xFF8B5CF6);
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
     ));
+    _scroll.addListener(() {
+      final show = _scroll.hasClients && _scroll.offset > 120;
+      if (show != _showTitle) setState(() => _showTitle = show);
+    });
     _ctrl.fetchStockData(widget.stockname);
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
-
-  // ── Helpers ──────────────────────────────────────────────────────────────
-
-  Color _bg(bool dark) => dark ? _AppTokens.darkBg : _AppTokens.lightBg;
-  Color _surface(bool dark) =>
-      dark ? _AppTokens.darkSurface : _AppTokens.lightSurface;
-  Color _border(bool dark) =>
-      dark ? _AppTokens.darkBorder : _AppTokens.lightBorder;
-  Color _text(bool dark) => dark ? _AppTokens.darkText : _AppTokens.lightText;
-  Color _sub(bool dark) =>
-      dark ? _AppTokens.darkSubtext : _AppTokens.lightSubtext;
-  Color _tert(bool dark) =>
-      dark ? _AppTokens.darkTertiary : _AppTokens.lightTertiary;
-  Color _accent(bool dark) =>
-      dark ? _AppTokens.darkAccent : _AppTokens.lightAccent;
-  Color _bull(bool dark) =>
-      dark ? _AppTokens.bullGreenDark : _AppTokens.bullGreen;
-  Color _bear(bool dark) => dark ? _AppTokens.bearRedDark : _AppTokens.bearRed;
-  Color _bullBg(bool dark) =>
-      dark ? _AppTokens.bullGreenBg : _AppTokens.bullGreenBgLight;
-  Color _bearBg(bool dark) =>
-      dark ? _AppTokens.bearRedBg : _AppTokens.bearRedBgLight;
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = _C(dark);
 
     return Scaffold(
-      backgroundColor: _bg(dark),
-      appBar: _buildAppBar(dark),
-      // floatingActionButton: MagicalAIButton(
-      //   isDark: dark,
-      //   onPressed: () {
-      //     Navigator.push(
-      //       context,
-      //       MaterialPageRoute(
-      //           builder: (_) => StockAiAnalysisPage(
-      //                 symbol: widget.stockname,
-      //               )),
-      //     );
-      //   },
-      // ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      backgroundColor: c.bg,
+      appBar: _appBar(c),
       body: SafeArea(
+        bottom: false,
         child: Obx(() {
-          if (_ctrl.isLoading.value) return _buildLoading(dark);
+          if (_ctrl.isLoading.value) return _loading(c);
           if (_ctrl.hasError.value && _ctrl.stock.value == null) {
-            return _buildError(dark);
+            return _error(c);
           }
 
           final stock = _ctrl.stock.value!;
-          return CustomScrollView(
+          return ListView(
+            controller: _scroll,
             physics: const BouncingScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(child: _buildHeroHeader(stock, dark)),
-              SliverToBoxAdapter(child: _buildActionRow(stock, dark)),
-              SliverToBoxAdapter(child: _buildAISummarySection(dark)),
-              SliverToBoxAdapter(child: _buildChartSection(dark)),
-              SliverToBoxAdapter(child: _buildPaperTradeCard(stock, dark)),
-              SliverToBoxAdapter(
-                child: StockScannersWidget(stockName: stock.symbol),
+            padding: const EdgeInsets.only(top: 4, bottom: 24),
+            children: [
+              _hero(stock, c),
+              _quickRead(stock, c),
+              _aiTile(stock, c),
+              _chartCard(c),
+              StockScannersWidget(stockName: stock.symbol),
+              StockAlertsSectionSub(symbol: stock.symbol),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
+                child: Text(
+                  'For information and learning only. This is not investment advice.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.muted, fontSize: 11, height: 1.4),
+                ),
               ),
-              SliverToBoxAdapter(
-                child: StockAlertsSectionSub(symbol: stock.symbol),
-              ),
-              SliverToBoxAdapter(child: _buildTabs(stock, dark)),
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
             ],
           );
         }),
       ),
+      bottomNavigationBar: Obx(() {
+        final s = _ctrl.stock.value;
+        if (_ctrl.isLoading.value || s == null) return const SizedBox.shrink();
+        return _bottomBar(s, c);
+      }),
     );
   }
 
-  // ── App Bar ───────────────────────────────────────────────────────────────
+  // ── App bar ───────────────────────────────────────────────────────────────
 
-  PreferredSizeWidget _buildAppBar(bool dark) {
+  PreferredSizeWidget _appBar(_C c) {
     return AppBar(
-      backgroundColor: _bg(dark),
+      backgroundColor: c.bg,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      title: Text(
-        'Stock Details',
-        style: TextStyle(
-          color: _text(dark),
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.3,
-        ),
-      ),
-      iconTheme: IconThemeData(color: _accent(dark)),
-      actions: [
-        Obx(() => _IconBtn(
-              icon: _theme.isDarkMode
-                  ? Icons.wb_sunny_rounded
-                  : Icons.nightlight_round,
-              color: _accent(dark),
-              onTap: _theme.toggleTheme,
-            )),
-        const SizedBox(width: 4),
-      ],
-    );
-  }
+      iconTheme: IconThemeData(color: c.text),
+      title: Obx(() {
+        final s = _ctrl.stock.value;
+        final symbolPart = s != null ? _sym(s.symbol) : _sym(widget.stockname);
 
-  // ── Hero Header ───────────────────────────────────────────────────────────
-
-  Widget _buildHeroHeader(StockModel stock, bool dark) {
-    final isUp = stock.isUp;
-    final priceColor = isUp ? _bull(dark) : _bear(dark);
-    final priceBg = isUp ? _bullBg(dark) : _bearBg(dark);
-    final symbolPart = stock.symbol.split(':').last.split('-').first;
-
-    // L-H range computation
-    final low = stock.low;
-    final high = stock.high;
-    final close = stock.close;
-    final rangeSpan = (high - low).abs();
-    final progress =
-        rangeSpan > 0 ? ((close - low) / rangeSpan).clamp(0.0, 1.0) : 0.5;
-
-    // Color: red if near low (progress < 0.33), green if near high (> 0.66), amber in between
-    Color rangeBarColor;
-    String rangeLabel;
-    if (progress < 0.33) {
-      rangeBarColor = _bear(dark);
-      rangeLabel = 'Near Low';
-    } else if (progress > 0.66) {
-      rangeBarColor = _bull(dark);
-      rangeLabel = 'Near High';
-    } else {
-      rangeBarColor = const Color(0xFFF59E0B);
-      rangeLabel = 'Mid Range';
-    }
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: _surface(dark),
-        borderRadius: BorderRadius.circular(_AppTokens.radiusXl),
-        border: Border.all(color: _border(dark)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Top row: logo + name + price ──────────────────────────────
-          Row(
+        if (_ctrl.isLoading.value && s == null) {
+          return Column(
+            key: const ValueKey('title-loading'),
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // Logo
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: _bg(dark),
-                  borderRadius: BorderRadius.circular(_AppTokens.radiusMd),
-                  border: Border.all(color: _border(dark)),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(_AppTokens.radiusMd - 1),
-                  child: CachedNetworkImage(
-                    imageUrl: Constants.OptionXiS3Loc + symbolPart + '.png',
-                    fit: BoxFit.cover,
-                    errorListener: (_) {},
-                    placeholder: (_, __) => Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: _accent(dark),
-                        ),
-                      ),
-                    ),
-                    errorWidget: (_, __, ___) => Image.asset(
-                      'assets/images/stockdefault.png',
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              // Name + symbol
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      symbolPart,
-                      style: TextStyle(
-                        color: _text(dark),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      totalStocks[stock.symbol]?['full_stock_name'] ??
-                          stock.stckname,
-                      style: TextStyle(
-                        color: _sub(dark),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w400,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              // Price block
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '₹${stock.close.toStringAsFixed(2)}',
-                    style: TextStyle(
-                      color: _text(dark),
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: priceBg,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isUp
-                              ? Icons.arrow_upward_rounded
-                              : Icons.arrow_downward_rounded,
-                          color: priceColor,
-                          size: 11,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          stock.percentChangeFormatted,
-                          style: TextStyle(
-                            color: priceColor,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          // ── Divider ───────────────────────────────────────────────────
-          Container(height: 1, color: _border(dark)),
-          const SizedBox(height: 14),
-
-          // ── Volume row ────────────────────────────────────────────────
-          Row(
-            children: [
-              Icon(Icons.bar_chart_rounded, size: 13, color: _sub(dark)),
-              const SizedBox(width: 4),
               Text(
-                'Vol',
+                symbolPart,
                 style: TextStyle(
-                  color: _sub(dark),
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                formatVolume(stock.volume),
-                style: TextStyle(
-                  color: _text(dark),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const Spacer(),
-              // Range label badge
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: rangeBarColor.withOpacity(dark ? 0.15 : 0.1),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Text(
-                  rangeLabel,
-                  style: TextStyle(
-                    color: rangeBarColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // ── L-H Progress Bar ──────────────────────────────────────────
-          _LHRangeBar(
-            low: low,
-            high: high,
-            current: close,
-            progress: progress,
-            rangeBarColor: rangeBarColor,
-            dark: dark,
-            subColor: _sub(dark),
-            borderColor: _border(dark),
-            bgColor: _bg(dark),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Action Row ────────────────────────────────────────────────────────────
-
-  Widget _buildActionRow(StockModel stock, bool dark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: _ActionButton(
-              icon: Icons.candlestick_chart_rounded,
-              label: 'Live Chart',
-              dark: dark,
-              accent: _accent(dark),
-              surface: _surface(dark),
-              border: _border(dark),
-              textColor: _text(dark),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => BrowserLite_V(
-                    'https://in.tradingview.com/chart/?symbol=NSE%3A'
-                    '${widget.stockname.split('-').first.split(':').last}',
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ActionButton(
-              icon: Icons.notifications_active_rounded,
-              label: 'Set Alert',
-              dark: dark,
-              accent: const Color(0xFFF59E0B),
-              surface: _surface(dark),
-              border: _border(dark),
-              textColor: _text(dark),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SetAlertPage(stockName: stock.symbol),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Paper Trade Card ──────────────────────────────────────────────────────
-
-  Widget _buildPaperTradeCard(StockModel stock, bool dark) {
-    const buyGreen = Color(0xFF10B981);
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _surface(dark),
-        borderRadius: BorderRadius.circular(_AppTokens.radiusLg),
-        border: Border.all(color: _border(dark)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Header ──────────────────────────────────────────────────────
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF10B981),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'Virtual Trade',
-                      style: TextStyle(
-                        color: Color(0xFF10B981),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Paper Trading',
-                style: TextStyle(
-                  color: _text(dark),
+                  color: c.text,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.2,
                 ),
               ),
-              const Spacer(),
               Text(
-                '₹${stock.close.toStringAsFixed(2)}',
+                'Loading details…',
                 style: TextStyle(
-                  color: stock.isUp ? _bull(dark) : _bear(dark),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: c.sub,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Simulate trades for educational purposes — no real money',
-            style: TextStyle(color: _sub(dark), fontSize: 12),
-          ),
+          );
+        }
 
-          const SizedBox(height: 14),
-
-          // ── BUY / SELL Buttons ──────────────────────────────────────────
-          Row(
+        if (s == null) {
+          return Column(
+            key: const ValueKey('title-symbol-only'),
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // BUY button
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.mediumImpact();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AddToBasketPage(
-                          stock: convertDmStockToDataStockModel(stock),
-                        ),
+              Text(
+                symbolPart,
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                'Stock details',
+                style: TextStyle(
+                  color: c.sub,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          );
+        }
+
+        final fullName =
+            (totalStocks[s.symbol]?['full_stock_name'] ?? s.stckname)
+                .toString();
+
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.center,
+            children: [
+              ...previous,
+              if (current != null) current,
+            ],
+          ),
+          child: _showTitle
+              ? Column(
+                  key: const ValueKey('title-price'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      symbolPart,
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
-                    );
-                  },
-                  child: Container(
-                    height: 50,
-                    decoration: BoxDecoration(
-                      color: buyGreen,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: buyGreen.withOpacity(0.35),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Text(
+                      _rs(s.close),
+                      style: TextStyle(
+                        color: s.isUp ? c.pos : c.neg,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  key: const ValueKey('title-context'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      symbolPart,
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.trending_up_rounded,
-                            color: Colors.white, size: 18),
-                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            fullName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.sub,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 3,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: c.muted,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         Text(
-                          'Add to Virtual Basket',
+                          'NSE',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
+                            color: c.muted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
                           ),
                         ),
                       ],
                     ),
+                  ],
+                ),
+        );
+      }),
+      actions: [
+        Obx(() => IconButton(
+              tooltip: 'Switch theme',
+              icon: Icon(
+                _theme.isDarkMode
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
+                color: c.sub,
+                size: 22,
+              ),
+              onPressed: _theme.toggleTheme,
+            )),
+      ],
+    );
+  }
+
+  // ── Hero ──────────────────────────────────────────────────────────────────
+
+  Widget _hero(StockModel stock, _C c) {
+    final up = stock.isUp;
+    final tone = up ? c.pos : c.neg;
+    final symbolPart = _sym(stock.symbol);
+    final fullName =
+        (totalStocks[stock.symbol]?['full_stock_name'] ?? stock.stckname)
+            .toString();
+
+    final low = stock.low;
+    final high = stock.high;
+    final span = (high - low).abs();
+    final progress =
+        span > 0 ? ((stock.close - low) / span).clamp(0.0, 1.0) : 0.5;
+
+    final Color zone;
+    final String zoneText;
+    if (progress < 0.33) {
+      zone = c.neg;
+      zoneText = "Near today's low";
+    } else if (progress > 0.66) {
+      zone = c.pos;
+      zoneText = "Near today's high";
+    } else {
+      zone = c.amber;
+      zoneText = 'Mid-range today';
+    }
+
+    return Semantics(
+      container: true,
+      label: '$fullName, ${_rs(stock.close)}, '
+          '${up ? "up" : "down"} ${stock.percentChangeFormatted} today. $zoneText.',
+      child: _Card(
+        c: c,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.subtle,
+                    border: Border.all(color: c.border),
+                  ),
+                  child: ClipOval(
+                    child: CachedNetworkImage(
+                      imageUrl: Constants.OptionXiS3Loc + symbolPart + '.png',
+                      fit: BoxFit.cover,
+                      errorListener: (_) {},
+                      placeholder: (_, __) => Center(
+                        child: SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: c.accent),
+                        ),
+                      ),
+                      errorWidget: (_, __, ___) => Image.asset(
+                        'assets/images/stockdefault.png',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        fullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        symbolPart,
+                        style: TextStyle(
+                          color: c.sub,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _rs(stock.close),
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 38,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1.4,
+                        height: 1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: up ? c.posBg : c.negBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        up
+                            ? Icons.trending_up_rounded
+                            : Icons.trending_down_rounded,
+                        size: 15,
+                        color: tone,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        stock.percentChangeFormatted,
+                        style: TextStyle(
+                          color: tone,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              up ? 'Higher than yesterday' : 'Lower than yesterday',
+              style: TextStyle(color: c.sub, fontSize: 12.5),
+            ),
+            const SizedBox(height: 26),
+            Row(
+              children: [
+                Text(
+                  "Today's range",
+                  style: TextStyle(
+                      color: c.sub, fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(width: 4),
+                InkResponse(
+                  radius: 14,
+                  onTap: () => _heroSheet(
+                    c,
+                    "Today's range",
+                    "The lowest and highest prices this stock has traded at "
+                        "today. The dot shows where the price is right now.\n\n"
+                        "Close to the high means buyers are strong. Close to "
+                        "the low means sellers are strong.",
+                  ),
+                  child:
+                      Icon(Icons.help_outline_rounded, size: 14, color: c.sub),
+                ),
+                const Spacer(),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration:
+                      BoxDecoration(color: zone, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  zoneText,
+                  style: TextStyle(
+                      color: c.text, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, __) => LayoutBuilder(
+                builder: (_, box) {
+                  const dot = 14.0;
+                  final w = box.maxWidth;
+                  final x = (w - dot) * v;
+                  return SizedBox(
+                    height: dot,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Container(
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: c.border,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        Container(
+                          height: 4,
+                          width: x + dot / 2,
+                          decoration: BoxDecoration(
+                            color: zone.withOpacity(0.45),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        Positioned(
+                          left: x,
+                          child: Container(
+                            width: dot,
+                            height: dot,
+                            decoration: BoxDecoration(
+                              color: zone,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.subtle, width: 3),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _heroEnd('Low', _rs(low), c, CrossAxisAlignment.start),
+                _heroEnd('High', _rs(high), c, CrossAxisAlignment.end),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: c.subtle,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: c.border),
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _heroFact('Started today at', _rs(stock.open), c),
+                    ),
+                    VerticalDivider(width: 1, thickness: 1, color: c.border),
+                    Expanded(
+                      child: _heroFact('Shares traded',
+                          formatVolume(stock.volume).toString(), c),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _heroEnd(String label, String value, _C c, CrossAxisAlignment a) {
+    return Column(
+      crossAxisAlignment: a,
+      children: [
+        Text(label, style: TextStyle(color: c.sub, fontSize: 11.5)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: c.text,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _heroFact(String label, String value, _C c) {
+    return Column(
+      children: [
+        Text(label, style: TextStyle(color: c.sub, fontSize: 11.5)),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: TextStyle(
+            color: c.text,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _heroSheet(_C c, String title, String body) {
+    Get.bottomSheet(
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(22, 14, 22, 28),
+        decoration: BoxDecoration(
+          color: c.subtle,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.border,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
+              const SizedBox(height: 18),
+              Text(title,
+                  style: TextStyle(
+                      color: c.text,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              Text(body,
+                  style: TextStyle(color: c.sub, fontSize: 14, height: 1.5)),
             ],
           ),
+        ),
+      ),
+    );
+  }
 
-          const SizedBox(height: 12),
+  Widget _infoDot(_C c, {required String title, required String body}) {
+    return InkResponse(
+      radius: 16,
+      onTap: () => Get.bottomSheet(
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          decoration: BoxDecoration(
+            color: c.subtle,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: c.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(title,
+                    style: TextStyle(
+                        color: c.text,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                Text(body,
+                    style: TextStyle(color: c.sub, fontSize: 14, height: 1.45)),
+              ],
+            ),
+          ),
+        ),
+      ),
+      child: Icon(Icons.help_outline_rounded, size: 16, color: c.sub),
+    );
+  }
 
-          // ── Disclaimer ──────────────────────────────────────────────────
-          Row(
+  Widget _miniStat(String label, String value, _C c, {bool end = false}) {
+    return Column(
+      crossAxisAlignment:
+          end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(color: c.muted, fontSize: 11.5)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: c.text,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Quick read ────────────────────────────────────────────────────────────
+
+  _Read _buildRead(StockModel s, IndicatorModel? ind, _C c) {
+    final checks = <_Check>[];
+
+    checks.add(s.isUp
+        ? const _Check(_Mood.good, 'Price is up today')
+        : const _Check(_Mood.bad, 'Price is down today'));
+
+    final rsi = ind?.rsi14;
+    if (rsi != null) {
+      if (rsi > 70) {
+        checks.add(const _Check(
+            _Mood.caution, 'Buying has run hot — it could cool off soon'));
+      } else if (rsi < 30) {
+        checks.add(const _Check(
+            _Mood.caution, 'Heavily sold lately — a bounce is possible'));
+      } else if (rsi >= 50) {
+        checks.add(
+            const _Check(_Mood.good, 'Buyers currently have the upper hand'));
+      } else {
+        checks.add(
+            const _Check(_Mood.bad, 'Sellers currently have the upper hand'));
+      }
+    }
+
+    final sma20 = ind?.sma20;
+    if (sma20 != null) {
+      checks.add(s.close > sma20
+          ? const _Check(_Mood.good,
+              'Trading above its 20-day average — a short-term uptrend')
+          : const _Check(_Mood.bad,
+              'Trading below its 20-day average — a short-term dip'));
+    }
+
+    final e20 = ind?.ema20;
+    final e50 = ind?.ema50;
+    if (e20 != null && e50 != null) {
+      checks.add(e20 > e50
+          ? const _Check(_Mood.good,
+              'Recent momentum is stronger than the longer-term trend')
+          : const _Check(_Mood.bad,
+              'Recent momentum is weaker than the longer-term trend'));
+    }
+
+    if (checks.length < 2) {
+      return _Read(
+        'Not enough data',
+        "We don't have enough indicator data for this stock yet.",
+        c.amber,
+        checks,
+      );
+    }
+
+    double score = 0;
+    for (final k in checks) {
+      score += k.mood == _Mood.good ? 1 : (k.mood == _Mood.caution ? 0.5 : 0);
+    }
+    final r = score / checks.length;
+
+    if (r >= 0.99) {
+      return _Read(
+          'Looks strong', 'Most signs point upward right now.', c.pos, checks);
+    } else if (r >= 0.65) {
+      return _Read(
+          'Leaning positive', 'More signs point up than down.', c.pos, checks);
+    } else if (r > 0.35) {
+      return _Read('Mixed signals', 'Signs are split — no clear direction.',
+          c.amber, checks);
+    } else if (r > 0.01) {
+      return _Read(
+          'Leaning weak', 'More signs point down than up.', c.neg, checks);
+    }
+    return _Read(
+        'Looks weak', 'Most signs point downward right now.', c.neg, checks);
+  }
+
+  Widget _quickRead(StockModel stock, _C c) {
+    return Obx(() {
+      final ind = _ctrl.indicators.value;
+      final read = _buildRead(stock, ind, c);
+
+      return _Card(
+        c: c,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Quick read',
+                    style: TextStyle(
+                      color: c.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: read.color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    read.headline,
+                    style: TextStyle(
+                      color: read.color,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(read.blurb, style: TextStyle(color: c.sub, fontSize: 13)),
+            const SizedBox(height: 12),
+            for (final k in read.checks)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      k.mood == _Mood.good
+                          ? Icons.check_circle_rounded
+                          : k.mood == _Mood.bad
+                              ? Icons.cancel_rounded
+                              : Icons.error_rounded,
+                      size: 18,
+                      color: k.mood == _Mood.good
+                          ? c.pos
+                          : k.mood == _Mood.bad
+                              ? c.neg
+                              : c.amber,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        k.text,
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 13.5,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 10),
+            _avgPreview(stock, ind, c),
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => _showIndicators(stock, c),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'See the numbers behind this',
+                      style: TextStyle(
+                        color: c.accent,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded,
+                        size: 18, color: c.accent),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Based on price trends. For learning, not advice.',
+              style: TextStyle(color: c.muted, fontSize: 11),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  // Compact preview of the averages that live in the indicators sheet.
+  // Shows the 20-day simple and 20-day exponential averages side by side,
+  // each tagged with whether price sits above or below it.
+  Widget _avgPreview(StockModel s, IndicatorModel? ind, _C c) {
+    final rows = <_AvgRow>[
+      _AvgRow('20-day avg', ind?.sma20),
+      _AvgRow('Recent-weighted', ind?.ema20),
+    ];
+    // Nothing to preview until the indicator payload lands.
+    if (rows.every((r) => r.value == null)) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          _ctrl.showSma.value = true;
+          _ctrl.showEma.value = true;
+          _showIndicators(s, c);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: c.subtle,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: c.border),
+          ),
+          child: Row(
             children: [
-              Icon(Icons.school_outlined, size: 13, color: _sub(dark)),
-              const SizedBox(width: 5),
-              Text(
-                'Educational use only — no real money involved',
-                style: TextStyle(color: _sub(dark), fontSize: 11),
+              Icon(Icons.show_chart_rounded, size: 15, color: c.muted),
+              const SizedBox(width: 8),
+              // Text(
+              //   'Averages',
+              //   style: TextStyle(
+              //     color: c.sub,
+              //     fontSize: 12,
+              //     fontWeight: FontWeight.w600,
+              //   ),
+              // ),
+              const SizedBox(width: 12),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0)
+                  Container(
+                    width: 1,
+                    height: 16,
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    color: c.border,
+                  ),
+                Expanded(child: _avgMini(rows[i], s.close, c)),
+              ],
+              Icon(Icons.chevron_right_rounded, size: 16, color: c.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _avgMini(_AvgRow r, double price, _C c) {
+    final v = r.value;
+    final above = v != null && price > v;
+    final tone = v == null ? c.muted : (above ? c.pos : c.neg);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          r.label,
+          style: TextStyle(color: c.muted, fontSize: 10.5),
+        ),
+        const SizedBox(height: 1),
+        Row(
+          children: [
+            Text(
+              v == null ? '—' : _rs(v),
+              style: TextStyle(
+                color: c.text,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (v != null) ...[
+              const SizedBox(width: 4),
+              Icon(
+                above
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
+                size: 11,
+                color: tone,
               ),
             ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── Indicators sheet ──────────────────────────────────────────────────────
+
+  void _showIndicators(StockModel s, _C c) {
+    final ind = _ctrl.indicators.value;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: true,
+      enableDrag: true,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final maxH = MediaQuery.of(ctx).size.height * 0.85;
+        final scrollCtrl = ScrollController();
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxH),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notif) {
+                if (notif is OverscrollNotification &&
+                    notif.overscroll < 0 &&
+                    (notif.metrics.pixels <= 0)) {
+                  Navigator.of(ctx).maybePop();
+                  return true;
+                }
+                return false;
+              },
+              child: SingleChildScrollView(
+                controller: scrollCtrl,
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: GestureDetector(
+                        onVerticalDragUpdate: (d) {
+                          if (d.delta.dy > 0) Navigator.of(ctx).maybePop();
+                        },
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: c.border,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'The numbers behind it',
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Simple explanations, in case you want to dig in.',
+                      style: TextStyle(color: c.sub, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    if (ind == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          "Indicator data isn't available for this stock yet.",
+                          style: TextStyle(color: c.sub, fontSize: 13.5),
+                        ),
+                      )
+                    else ...[
+                      _sheetMomentum(ind.rsi14, c),
+                      _sheetAverages(
+                        title: 'Average price (SMA)',
+                        hint:
+                            'The average of recent closing prices. Trading above an average is generally a sign of strength.',
+                        rows: [
+                          _AvgRow('Last 10 days', ind.sma10),
+                          _AvgRow('Last 20 days', ind.sma20),
+                          _AvgRow('Last 50 days', ind.sma50),
+                        ],
+                        price: s.close,
+                        c: c,
+                      ),
+                      _sheetAverages(
+                        title: 'Recent-weighted average (EMA) ',
+                        hint:
+                            'Similar, but gives more weight to the latest days so it reacts faster.',
+                        rows: [
+                          _AvgRow('Last 10 days', ind.ema10),
+                          _AvgRow('Last 20 days', ind.ema20),
+                          _AvgRow('Last 50 days', ind.ema50),
+                        ],
+                        price: s.close,
+                        c: c,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _sheetSection(String title, String hint, List<Widget> body, _C c) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: TextStyle(
+                  color: c.text, fontSize: 14.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(hint,
+              style: TextStyle(color: c.sub, fontSize: 12.5, height: 1.4)),
+          const SizedBox(height: 10),
+          ...body,
         ],
       ),
     );
   }
 
-  // AI Section
+  Widget _sheetMomentum(double? rsi, _C c) {
+    String tag = 'N/A';
+    Color tagColor = c.sub;
+    if (rsi != null) {
+      if (rsi > 70) {
+        tag = 'Overheated';
+        tagColor = c.amber;
+      } else if (rsi < 30) {
+        tag = 'Oversold';
+        tagColor = c.amber;
+      } else if (rsi >= 50) {
+        tag = 'Buyers ahead';
+        tagColor = c.pos;
+      } else {
+        tag = 'Sellers ahead';
+        tagColor = c.neg;
+      }
+    }
 
-  Widget _buildAISummarySection(bool dark) {
-    return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: AiAnalyseButton(
+    return _sheetSection(
+      'Momentum score (RSI)',
+      'A score from 0 to 100. Above 70 can mean a stock ran up too fast; below 30 can mean it was sold too hard.',
+      [
+        _sheetRow('Score', rsi?.toStringAsFixed(1) ?? 'N/A', tag, tagColor, c),
+        if (rsi != null) ...[
+          const SizedBox(height: 8),
+          _RsiBar(rsi: rsi, color: tagColor, c: c),
+        ],
+      ],
+      c,
+    );
+  }
+
+  Widget _sheetAverages({
+    required String title,
+    required String hint,
+    required List<_AvgRow> rows,
+    required double price,
+    required _C c,
+  }) {
+    return _sheetSection(
+      title,
+      hint,
+      [
+        for (final r in rows)
+          _sheetRow(
+            r.label,
+            r.value == null ? 'N/A' : _rs(r.value!),
+            r.value == null
+                ? ''
+                : (price > r.value! ? 'Price is above' : 'Price is below'),
+            r.value == null ? c.sub : (price > r.value! ? c.pos : c.neg),
+            c,
+          ),
+      ],
+      c,
+    );
+  }
+
+  Widget _sheetRow(
+      String label, String value, String tag, Color tagColor, _C c) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: TextStyle(color: c.sub, fontSize: 13.5)),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: c.text,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (tag.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: tagColor.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                tag,
+                style: TextStyle(
+                  color: tagColor,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ── AI tile ───────────────────────────────────────────────────────────────
+
+  Widget _aiTile(StockModel stock, _C c) {
+    return _Card(
+      c: c,
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
         onTap: () {
           Navigator.push(
             context,
@@ -785,82 +1483,175 @@ class _StockDetailPageState extends State<StockDetailPage>
             ),
           );
         },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: c.accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child:
+                    Icon(Icons.auto_awesome_rounded, size: 20, color: c.accent),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Get a simple AI breakdown',
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "What's moving ${_sym(stock.symbol)}, in plain English",
+                      style: TextStyle(color: c.sub, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: c.muted),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  // ── Chart Section ─────────────────────────────────────────────────────────
+  // ── Chart ─────────────────────────────────────────────────────────────────
 
-  Widget _buildChartSection(bool dark) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _surface(dark),
-        borderRadius: BorderRadius.circular(_AppTokens.radiusLg),
-        border: Border.all(color: _border(dark)),
-      ),
+  static const _frames = ['1M', '3M', '6M', '1Y', '3Y', '5Y'];
+
+  String _periodWords(String tf) {
+    switch (tf) {
+      case '1D':
+        return 'today';
+      case '1W':
+        return 'past week';
+      case '1M':
+        return 'past month';
+      case '3M':
+        return 'past 3 months';
+      case '6M':
+        return 'past 6 months';
+      case '1Y':
+        return 'past year';
+      case '3Y':
+        return 'past 3 years';
+      case '5Y':
+        return 'past 5 years';
+      default:
+        return 'all time';
+    }
+  }
+
+  Widget _chartCard(_C c) {
+    return _Card(
+      c: c,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Price History',
-                style: TextStyle(
-                  color: _text(dark),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.2,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Price history',
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Obx(() {
+                      final data = _ctrl.chartData;
+                      final tf = _ctrl.selectedTimeframe.value;
+                      if (_ctrl.isChartLoading.value || data.length < 2) {
+                        return Text(' ',
+                            style: TextStyle(color: c.sub, fontSize: 12.5));
+                      }
+                      final first = data.first.close;
+                      final last = data.last.close;
+                      final change =
+                          first == 0 ? 0.0 : (last - first) / first * 100;
+                      final up = change >= 0;
+                      return Text(
+                        '${up ? '+' : ''}${change.toStringAsFixed(2)}% ${_periodWords(tf)}',
+                        style: TextStyle(
+                          color: up ? c.pos : c.neg,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      );
+                    }),
+                  ],
                 ),
               ),
-              const Spacer(),
-              Obx(() {
-                final isUp = _ctrl.stock.value?.isUp ?? true;
-                return Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isUp ? _bullBg(dark) : _bearBg(dark),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    _ctrl.selectedTimeframe.value,
-                    style: TextStyle(
-                      color: isUp ? _bull(dark) : _bear(dark),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+              TextButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BrowserLite_V(
+                      'https://in.tradingview.com/chart/?symbol=NSE%3A'
+                      '${widget.stockname.split('-').first.split(':').last}',
                     ),
                   ),
-                );
-              }),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: c.accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 34),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                label: const Text(
+                  'Live chart',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 14),
-          _buildTimeframeRow(dark),
+          _timeframeRow(c),
+          const SizedBox(height: 12),
+          _overlayChips(c),
           const SizedBox(height: 16),
           Obx(() {
             final loading = _ctrl.isChartLoading.value;
             return AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeIn,
-              transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.96, end: 1.0).animate(
-                      CurvedAnimation(parent: animation, curve: Curves.easeOut),
-                    ),
-                    child: child,
-                  ),
-                );
-              },
+              duration: const Duration(milliseconds: 250),
               child: loading
-                  ? _buildChartSkeleton(dark)
+                  ? SizedBox(
+                      key: const ValueKey('chart-skeleton'),
+                      height: 220,
+                      child: _Shimmer(
+                        baseColor: c.skeleton,
+                        highlightColor: c.skeletonHi,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: c.skeleton,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    )
                   : KeyedSubtree(
                       key: ValueKey(_ctrl.selectedTimeframe.value),
-                      child: _buildChart(dark),
+                      child: _chart(c),
                     ),
             );
           }),
@@ -869,68 +1660,122 @@ class _StockDetailPageState extends State<StockDetailPage>
     );
   }
 
-  Widget _buildTimeframeRow(bool dark) {
-    const frames = ['3M', '6M', '1Y', '3Y', '5Y'];
-    return SizedBox(
-      height: 32,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: frames.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 6),
-        itemBuilder: (_, i) {
-          final tf = frames[i];
-          return Obx(() {
-            final sel = _ctrl.selectedTimeframe.value == tf;
-            return GestureDetector(
-              onTap: () => _ctrl.setTimeframe(tf),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color: sel ? _accent(dark) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: sel ? _accent(dark) : _border(dark),
+  Widget _overlayChips(_C c) {
+    return Obx(() {
+      Widget chip(String label, Color col, bool on, VoidCallback tap) {
+        return GestureDetector(
+          onTap: tap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: on ? col.withOpacity(0.14) : c.subtle,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: on ? col : c.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 10, height: 3, color: col),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: TextStyle(
+                        color: on ? c.text : c.sub,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Row(
+        children: [
+          chip('20-day average', _smaColor, _ctrl.showSma.value,
+              () => _ctrl.showSma.toggle()),
+          const SizedBox(width: 8),
+          chip('Recent-weighted', _emaColor, _ctrl.showEma.value,
+              () => _ctrl.showEma.toggle()),
+          const SizedBox(width: 6),
+          InkResponse(
+            radius: 14,
+            onTap: () => _heroSheet(
+              c,
+              'What are these lines?',
+              'Both lines smooth out daily ups and downs so you can see the '
+                  'trend.\n\n'
+                  '20-day average (SMA): the plain average of the last 20 '
+                  'closing prices. Slow and steady.\n\n'
+                  'Recent-weighted (EMA): also 20 days, but newer days count '
+                  'more, so it reacts faster.\n\n'
+                  'Price above a line = short-term strength. Price below = '
+                  'weakness. When the faster line crosses the slower one, the '
+                  'trend may be changing.',
+            ),
+            child: Icon(Icons.help_outline_rounded, size: 16, color: c.sub),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _timeframeRow(_C c) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          for (final tf in _frames)
+            Expanded(
+              child: Obx(() {
+                final sel = _ctrl.selectedTimeframe.value == tf;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (!sel) _ctrl.setTimeframe(tf);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: sel ? c.accent : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      tf,
+                      style: TextStyle(
+                        color: sel ? Colors.white : c.sub,
+                        fontSize: 12.5,
+                        fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
                   ),
-                ),
-                child: Text(
-                  tf,
-                  style: TextStyle(
-                    color: sel ? Colors.white : _sub(dark),
-                    fontSize: 12.5,
-                    fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            );
-          });
-        },
+                );
+              }),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildChartSkeleton(bool dark) {
-    return SizedBox(
-      key: const ValueKey('chart-skeleton'),
-      height: 220,
-      child: _ShimmerChart(dark: dark),
-    );
-  }
-
-  Widget _buildChart(bool dark) {
-    if (_ctrl.chartData.isEmpty) {
+  Widget _chart(_C c) {
+    final data = _ctrl.chartData;
+    if (data.isEmpty) {
       return SizedBox(
         height: 200,
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.bar_chart_rounded, color: _tert(dark), size: 36),
+              Icon(Icons.show_chart_rounded, color: c.muted, size: 34),
               const SizedBox(height: 8),
               Text(
-                'No chart data available',
-                style: TextStyle(color: _sub(dark), fontSize: 13),
+                "Chart isn't available right now",
+                style: TextStyle(color: c.sub, fontSize: 13),
               ),
             ],
           ),
@@ -938,73 +1783,86 @@ class _StockDetailPageState extends State<StockDetailPage>
       );
     }
 
-    final isUp = _ctrl.stock.value!.isUp;
-    final lineColor = isUp ? _bull(dark) : _bear(dark);
-    final fillColor = isUp
-        ? (dark ? const Color(0xFF052E16) : const Color(0xFFDCFCE7))
-        : (dark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2));
+    final tf = _ctrl.selectedTimeframe.value;
+    final up = data.last.close >= data.first.close;
+    final line = up ? c.pos : c.neg;
 
     return SizedBox(
       height: 220,
       child: SfCartesianChart(
         plotAreaBorderWidth: 0,
         margin: EdgeInsets.zero,
-        enableAxisAnimation: true,
         primaryXAxis: DateTimeAxis(
-          dateFormat: _getDateFormat(_ctrl.selectedTimeframe.value),
-          intervalType: _getIntervalType(_ctrl.selectedTimeframe.value),
+          dateFormat: _axisFormat(tf),
+          intervalType: _axisInterval(tf),
+          interval: tf == '1M' ? 7 : null,
           majorGridLines: const MajorGridLines(width: 0),
           axisLine: const AxisLine(width: 0),
           majorTickLines: const MajorTickLines(size: 0),
-          labelStyle: TextStyle(color: _sub(dark), fontSize: 10),
+          labelStyle: TextStyle(color: c.sub, fontSize: 10),
         ),
         primaryYAxis: NumericAxis(
           numberFormat: NumberFormat.compactCurrency(symbol: '₹'),
           majorGridLines: MajorGridLines(
-            color: _border(dark),
+            color: c.border,
             width: 1,
             dashArray: const [4, 4],
           ),
           axisLine: const AxisLine(width: 0),
           majorTickLines: const MajorTickLines(size: 0),
-          labelStyle: TextStyle(color: _sub(dark), fontSize: 10),
+          labelStyle: TextStyle(color: c.sub, fontSize: 10),
           opposedPosition: true,
         ),
-        series: <CartesianSeries<ChartData, DateTime>>[
+        series: <CartesianSeries<dynamic, DateTime>>[
           AreaSeries<ChartData, DateTime>(
-            dataSource: _ctrl.chartData,
+            dataSource: data,
             xValueMapper: (d, _) => d.date,
             yValueMapper: (d, _) => d.close,
-            color: fillColor,
-            borderColor: lineColor,
+            color: line.withOpacity(0.18),
+            borderColor: line,
             borderWidth: 2,
-            animationDuration: 500,
-            animationDelay: 0,
+            animationDuration: 450,
             gradient: LinearGradient(
-              colors: [fillColor, fillColor.withOpacity(0)],
+              colors: [line.withOpacity(0.22), line.withOpacity(0)],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
           ),
+          if (_ctrl.showSma.value)
+            LineSeries<AvgPoint, DateTime>(
+              dataSource: _smaSeries(data, 20),
+              xValueMapper: (p, _) => p.date,
+              yValueMapper: (p, _) => p.value,
+              color: _smaColor,
+              width: 1.6,
+              animationDuration: 300,
+            ),
+          if (_ctrl.showEma.value)
+            LineSeries<AvgPoint, DateTime>(
+              dataSource: _emaSeries(data, 20),
+              xValueMapper: (p, _) => p.date,
+              yValueMapper: (p, _) => p.value,
+              color: _emaColor,
+              width: 1.6,
+              animationDuration: 300,
+            ),
         ],
         tooltipBehavior: TooltipBehavior(
           enable: true,
-          builder: (data, point, series, pointIndex, seriesIndex) {
-            if (pointIndex < 0 || pointIndex >= _ctrl.chartData.length) {
+          builder: (d, point, series, pointIndex, seriesIndex) {
+            if (pointIndex < 0 || pointIndex >= data.length) {
               return const SizedBox.shrink();
             }
-            final pt = _ctrl.chartData[pointIndex];
-            final dateStr =
-                _tooltipDate(pt.date, _ctrl.selectedTimeframe.value);
+            final pt = data[pointIndex];
             return Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: dark ? const Color(0xFF1E2128) : Colors.white,
+                color: c.surface,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: _border(dark)),
+                border: Border.all(color: c.border),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(dark ? 0.4 : 0.12),
+                    color: Colors.black.withOpacity(c.dark ? 0.4 : 0.12),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -1014,15 +1872,13 @@ class _StockDetailPageState extends State<StockDetailPage>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    dateStr,
-                    style: TextStyle(color: _sub(dark), fontSize: 11),
-                  ),
+                  Text(_tooltipDate(pt.date, tf),
+                      style: TextStyle(color: c.sub, fontSize: 11)),
                   const SizedBox(height: 2),
                   Text(
-                    '₹${pt.close.toStringAsFixed(2)}',
+                    _rs(pt.close),
                     style: TextStyle(
-                      color: lineColor,
+                      color: line,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1034,626 +1890,6 @@ class _StockDetailPageState extends State<StockDetailPage>
         ),
       ),
     );
-  }
-
-  // ── Tabs ──────────────────────────────────────────────────────────────────
-
-  Widget _buildTabs(StockModel stock, bool dark) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      decoration: BoxDecoration(
-        color: _surface(dark),
-        borderRadius: BorderRadius.circular(_AppTokens.radiusLg),
-        border: Border.all(color: _border(dark)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: _border(dark)),
-              ),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              tabs: const [
-                Tab(text: 'Overview'),
-                Tab(text: 'Oscillators'),
-                Tab(text: 'Moving Avg'),
-              ],
-              labelColor: _text(dark),
-              unselectedLabelColor: _sub(dark),
-              labelStyle: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.1,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w400,
-              ),
-              indicatorColor: _accent(dark),
-              indicatorWeight: 2,
-              indicatorSize: TabBarIndicatorSize.label,
-              dividerColor: Colors.transparent,
-            ),
-          ),
-          SizedBox(
-            height: 420,
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildOverviewTab(stock, dark),
-                _buildOscillatorsTab(stock, dark),
-                _buildMovingAveragesTab(stock, dark),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Tab: Overview ─────────────────────────────────────────────────────────
-
-  Widget _buildOverviewTab(StockModel stock, bool dark) {
-    final ind = _ctrl.indicators.value;
-    final rsi = ind?.rsi14 ?? 0.0;
-
-    String rsiLabel = 'Neutral';
-    if (rsi > 70)
-      rsiLabel = 'Overbought';
-    else if (rsi < 30)
-      rsiLabel = 'Oversold';
-    else if (rsi > 50)
-      rsiLabel = 'Bullish';
-    else if (rsi < 50) rsiLabel = 'Bearish';
-
-    String summary = 'Neutral';
-    Color summaryColor = const Color(0xFFF59E0B);
-
-    if (ind != null) {
-      if (stock.isUp &&
-          (ind.rsi14 ?? 0) > 50 &&
-          stock.close > (ind.sma20 ?? 0)) {
-        summary = 'Strong Buy';
-        summaryColor = _bull(dark);
-      } else if (!stock.isUp &&
-          (ind.rsi14 ?? 100) < 50 &&
-          stock.close < (ind.sma20 ?? double.infinity)) {
-        summary = 'Strong Sell';
-        summaryColor = _bear(dark);
-      } else if (stock.isUp) {
-        summary = 'Buy';
-        summaryColor = _bull(dark);
-      } else {
-        summary = 'Sell';
-        summaryColor = _bear(dark);
-      }
-    }
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          _buildStatsGrid(stock, dark),
-          const SizedBox(height: 16),
-          _buildIndicatorCard(
-            title: 'Summary',
-            badge: summary,
-            badgeColor: summaryColor,
-            dark: dark,
-            rows: [
-              _IndicatorRowData(
-                label: 'RSI (14)',
-                value: ind?.rsi14?.toStringAsFixed(2) ?? 'N/A',
-                tag: rsiLabel,
-              ),
-              _IndicatorRowData(
-                label: 'MACD',
-                value: ind?.ema20 != null && ind?.ema50 != null
-                    ? (ind!.ema20! - ind.ema50!).toStringAsFixed(2)
-                    : 'N/A',
-                tag: ind?.ema20 != null && ind?.ema50 != null
-                    ? (ind!.ema20! > ind.ema50! ? 'Bullish' : 'Bearish')
-                    : 'N/A',
-              ),
-              _IndicatorRowData(
-                label: 'Price vs SMA20',
-                value: ind?.sma20 != null
-                    ? '₹${ind!.sma20!.toStringAsFixed(2)}'
-                    : 'N/A',
-                tag: ind?.sma20 != null
-                    ? (stock.close > ind!.sma20! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatsGrid(StockModel stock, bool dark) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      childAspectRatio: 2.2,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      children: [
-        _StatCell(
-            label: 'Open',
-            value: '₹${stock.open.toStringAsFixed(2)}',
-            dark: dark),
-        _StatCell(
-            label: 'High',
-            value: '₹${stock.high.toStringAsFixed(2)}',
-            dark: dark,
-            positive: true),
-        _StatCell(
-            label: 'Low',
-            value: '₹${stock.low.toStringAsFixed(2)}',
-            dark: dark,
-            negative: true),
-        _StatCell(
-            label: 'Volume', value: formatVolume(stock.volume), dark: dark),
-      ],
-    );
-  }
-
-  // ── Tab: Oscillators ──────────────────────────────────────────────────────
-
-  Widget _buildOscillatorsTab(StockModel stock, bool dark) {
-    final ind = _ctrl.indicators.value;
-    final rsi = ind?.rsi14;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          if (rsi != null) _buildRsiGauge(rsi, dark),
-          if (rsi != null) const SizedBox(height: 16),
-          _buildIndicatorCard(
-            title: 'RSI (14)',
-            badge: rsi?.toStringAsFixed(1) ?? 'N/A',
-            badgeColor: _getRsiColor(rsi, dark),
-            dark: dark,
-            rows: [
-              _IndicatorRowData(
-                  label: 'Overbought Zone', value: '> 70', tag: 'Sell Signal'),
-              _IndicatorRowData(
-                  label: 'Neutral Zone', value: '30–70', tag: 'Sideways'),
-              _IndicatorRowData(
-                  label: 'Oversold Zone', value: '< 30', tag: 'Buy Signal'),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _buildIndicatorCard(
-            title: 'MACD',
-            badge: ind?.ema20 != null && ind?.ema50 != null
-                ? (ind!.ema20! > ind.ema50! ? 'Bullish' : 'Bearish')
-                : 'N/A',
-            badgeColor: ind?.ema20 != null && ind?.ema50 != null
-                ? (ind!.ema20! > ind.ema50! ? _bull(dark) : _bear(dark))
-                : _sub(dark),
-            dark: dark,
-            rows: [
-              _IndicatorRowData(
-                label: 'Signal (EMA 20)',
-                value: ind?.ema20?.toStringAsFixed(2) ?? 'N/A',
-                tag: '',
-              ),
-              _IndicatorRowData(
-                label: 'MACD (EMA 50)',
-                value: ind?.ema50?.toStringAsFixed(2) ?? 'N/A',
-                tag: '',
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRsiGauge(double rsi, bool dark) {
-    final color = _getRsiColor(rsi, dark);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(dark ? 0.08 : 0.06),
-        borderRadius: BorderRadius.circular(_AppTokens.radiusMd),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'RSI Meter',
-                style: TextStyle(
-                  color: _text(dark),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                rsi.toStringAsFixed(2),
-                style: TextStyle(
-                  color: color,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                height: 10,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(5),
-                  gradient: const LinearGradient(
-                    colors: [
-                      Color(0xFF22C55E),
-                      Color(0xFFFACC15),
-                      Color(0xFFEF4444),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                left: (rsi.clamp(0, 100) / 100) *
-                        (MediaQuery.of(context).size.width - 96) -
-                    6,
-                top: -4,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _surface(dark),
-                      width: 2.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withOpacity(0.4),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Oversold (0)',
-                  style: TextStyle(color: _sub(dark), fontSize: 10.5)),
-              Text('Neutral (50)',
-                  style: TextStyle(color: _sub(dark), fontSize: 10.5)),
-              Text('Overbought (100)',
-                  style: TextStyle(color: _sub(dark), fontSize: 10.5)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Tab: Moving Averages ──────────────────────────────────────────────────
-
-  Widget _buildMovingAveragesTab(StockModel stock, bool dark) {
-    final ind = _ctrl.indicators.value;
-
-    String smaBadge =
-        ind?.sma20 != null && stock.close > ind!.sma20! ? 'Bullish' : 'Bearish';
-    Color smaColor = ind?.sma20 != null && stock.close > ind!.sma20!
-        ? _bull(dark)
-        : _bear(dark);
-
-    String emaBadge =
-        ind?.ema20 != null && stock.close > ind!.ema20! ? 'Bullish' : 'Bearish';
-    Color emaColor = ind?.ema20 != null && stock.close > ind!.ema20!
-        ? _bull(dark)
-        : _bear(dark);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          _buildIndicatorCard(
-            title: 'Simple Moving Averages',
-            badge: smaBadge,
-            badgeColor: smaColor,
-            dark: dark,
-            rows: [
-              _IndicatorRowData(
-                label: 'SMA 10',
-                value: '₹${ind?.sma10?.toStringAsFixed(2) ?? "N/A"}',
-                tag: ind?.sma10 != null
-                    ? (stock.close > ind!.sma10! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-              _IndicatorRowData(
-                label: 'SMA 20',
-                value: '₹${ind?.sma20?.toStringAsFixed(2) ?? "N/A"}',
-                tag: ind?.sma20 != null
-                    ? (stock.close > ind!.sma20! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-              _IndicatorRowData(
-                label: 'SMA 50',
-                value: '₹${ind?.sma50?.toStringAsFixed(2) ?? "N/A"}',
-                tag: ind?.sma50 != null
-                    ? (stock.close > ind!.sma50! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _buildIndicatorCard(
-            title: 'Exponential Moving Averages',
-            badge: emaBadge,
-            badgeColor: emaColor,
-            dark: dark,
-            rows: [
-              _IndicatorRowData(
-                label: 'EMA 10',
-                value: '₹${ind?.ema10?.toStringAsFixed(2) ?? "N/A"}',
-                tag: ind?.ema10 != null
-                    ? (stock.close > ind!.ema10! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-              _IndicatorRowData(
-                label: 'EMA 20',
-                value: '₹${ind?.ema20?.toStringAsFixed(2) ?? "N/A"}',
-                tag: ind?.ema20 != null
-                    ? (stock.close > ind!.ema20! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-              _IndicatorRowData(
-                label: 'EMA 50',
-                value: '₹${ind?.ema50?.toStringAsFixed(2) ?? "N/A"}',
-                tag: ind?.ema50 != null
-                    ? (stock.close > ind!.ema50! ? 'Above' : 'Below')
-                    : 'N/A',
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-
-  // ── Shared Indicator Card ─────────────────────────────────────────────────
-
-  Widget _buildIndicatorCard({
-    required String title,
-    required String badge,
-    required Color badgeColor,
-    required bool dark,
-    required List<_IndicatorRowData> rows,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: dark ? _AppTokens.darkBg : _AppTokens.lightBg,
-        borderRadius: BorderRadius.circular(_AppTokens.radiusMd),
-        border: Border.all(color: _border(dark)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: Row(
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: _text(dark),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    badge,
-                    style: TextStyle(
-                      color: badgeColor,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(height: 1, color: _border(dark)),
-          ...rows.asMap().entries.map((e) {
-            final isLast = e.key == rows.length - 1;
-            final row = e.value;
-            return Column(
-              children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                  child: Row(
-                    children: [
-                      Text(
-                        row.label,
-                        style: TextStyle(color: _sub(dark), fontSize: 13),
-                      ),
-                      const Spacer(),
-                      Text(
-                        row.value,
-                        style: TextStyle(
-                          color: _text(dark),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (row.tag.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          row.tag,
-                          style: TextStyle(color: _tert(dark), fontSize: 11.5),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (!isLast) Container(height: 1, color: _border(dark)),
-              ],
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  // ── States ────────────────────────────────────────────────────────────────
-
-  Widget _buildLoading(bool dark) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: 56,
-            height: 56,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircularProgressIndicator(
-                  strokeWidth: 3,
-                  color: _accent(dark),
-                  backgroundColor: _accent(dark).withOpacity(0.15),
-                ),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _accent(dark),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.candlestick_chart_rounded,
-                    size: 15,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Analyzing ${widget.stockname.split(':').last.split('-').first}',
-            style: TextStyle(
-              color: _text(dark),
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Fetching real-time market data…',
-            style: TextStyle(color: _sub(dark), fontSize: 13),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildError(bool dark) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: _bear(dark).withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(Icons.signal_wifi_off_rounded,
-                  color: _bear(dark), size: 28),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Unable to Load',
-              style: TextStyle(
-                color: _text(dark),
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Could not fetch data for ${widget.stockname}. Please check your connection.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _sub(dark), fontSize: 13.5, height: 1.5),
-            ),
-            const SizedBox(height: 24),
-            GestureDetector(
-              onTap: () => _ctrl.fetchStockData(widget.stockname),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                decoration: BoxDecoration(
-                  color: _accent(dark),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Text(
-                  'Retry',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── Utility ───────────────────────────────────────────────────────────────
-
-  Color _getRsiColor(double? rsi, bool dark) {
-    if (rsi == null) return _sub(dark);
-    if (rsi > 70) return _bear(dark);
-    if (rsi < 30) return _bull(dark);
-    if (rsi > 50) return _accent(dark);
-    return const Color(0xFFF59E0B);
   }
 
   String _tooltipDate(DateTime date, String tf) {
@@ -1670,11 +1906,13 @@ class _StockDetailPageState extends State<StockDetailPage>
     }
   }
 
-  DateFormat _getDateFormat(String tf) {
+  DateFormat _axisFormat(String tf) {
     switch (tf) {
+      case '1M':
+        return DateFormat('d MMM');
       case '3M':
-        return DateFormat('MMM');
       case '6M':
+        return DateFormat('MMM');
       case '1Y':
         return DateFormat('MMM y');
       case '3Y':
@@ -1685,8 +1923,10 @@ class _StockDetailPageState extends State<StockDetailPage>
     }
   }
 
-  DateTimeIntervalType _getIntervalType(String tf) {
+  DateTimeIntervalType _axisInterval(String tf) {
     switch (tf) {
+      case '1M':
+        return DateTimeIntervalType.days;
       case '3Y':
       case '5Y':
         return DateTimeIntervalType.years;
@@ -1694,251 +1934,97 @@ class _StockDetailPageState extends State<StockDetailPage>
         return DateTimeIntervalType.months;
     }
   }
-}
 
-// ─── L-H Range Bar Widget ─────────────────────────────────────────────────────
+  // ── Sticky CTA bar ────────────────────────────────────────────────────────
 
-class _LHRangeBar extends StatelessWidget {
-  final double low;
-  final double high;
-  final double current;
-  final double progress; // 0.0–1.0
-  final Color rangeBarColor;
-  final bool dark;
-  final Color subColor;
-  final Color borderColor;
-  final Color bgColor;
-
-  const _LHRangeBar({
-    required this.low,
-    required this.high,
-    required this.current,
-    required this.progress,
-    required this.rangeBarColor,
-    required this.dark,
-    required this.subColor,
-    required this.borderColor,
-    required this.bgColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Labels row
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // Low label
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: dark ? _AppTokens.bearRedDark : _AppTokens.bearRed,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'L  ₹${low.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    color: dark ? _AppTokens.bearRedDark : _AppTokens.bearRed,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-            // Current price in center (only if not at extremes)
-            Text(
-              '₹${current.toStringAsFixed(2)}',
-              style: TextStyle(
-                color: rangeBarColor,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            // High label
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'H  ₹${high.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    color:
-                        dark ? _AppTokens.bullGreenDark : _AppTokens.bullGreen,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color:
-                        dark ? _AppTokens.bullGreenDark : _AppTokens.bullGreen,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 7),
-        // The bar with thumb
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final totalWidth = constraints.maxWidth;
-            final thumbSize = 14.0;
-            // Thumb center position clamped so it stays within bar
-            final thumbCenterX = (progress * totalWidth)
-                .clamp(thumbSize / 2, totalWidth - thumbSize / 2);
-
-            return SizedBox(
-              height: thumbSize + 4,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.centerLeft,
+  Widget _bottomBar(StockModel stock, _C c) {
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
                 children: [
-                  // Track background: red → amber → green gradient
-                  Positioned(
-                    top: (thumbSize + 4 - 7) / 2,
-                    left: 0,
-                    right: 0,
-                    child: Container(
-                      height: 7,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        gradient: LinearGradient(
-                          colors: [
-                            dark ? _AppTokens.bearRedDark : _AppTokens.bearRed,
-                            const Color(0xFFFACC15),
-                            dark
-                                ? _AppTokens.bullGreenDark
-                                : _AppTokens.bullGreen,
-                          ],
+                  Expanded(
+                    flex: 2,
+                    child: SizedBox(
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  SetAlertPage(stockName: stock.symbol),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: c.text,
+                          side: BorderSide(color: c.border),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(Icons.notifications_none_rounded,
+                            size: 20),
+                        label: const Text(
+                          'Set alert',
+                          style: TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w600),
                         ),
                       ),
                     ),
                   ),
-                  // Filled portion overlay (subtle darkening of unvisited right side)
-                  // Thumb circle
-                  Positioned(
-                    left: thumbCenterX - thumbSize / 2,
-                    top: 2,
-                    child: Container(
-                      width: thumbSize,
-                      height: thumbSize,
-                      decoration: BoxDecoration(
-                        color: rangeBarColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: dark
-                              ? _AppTokens.darkSurface
-                              : _AppTokens.lightSurface,
-                          width: 2,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 3,
+                    child: SizedBox(
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          HapticFeedback.mediumImpact();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AddToBasketPage(
+                                stock: convertDmStockToDataStockModel(stock),
+                              ),
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: c.accent,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: rangeBarColor.withOpacity(0.45),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
+                        icon: const Icon(Icons.add_rounded, size: 22),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Add to virtual basket',
+                            style: TextStyle(
+                                fontSize: 14.5, fontWeight: FontWeight.w700),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-// ─── Sub-widgets ──────────────────────────────────────────────────────────────
-
-class _IconBtn extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _IconBtn({
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Icon(icon, color: color, size: 22),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool dark;
-  final Color accent;
-  final Color surface;
-  final Color border;
-  final Color textColor;
-  final VoidCallback onTap;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.dark,
-    required this.accent,
-    required this.surface,
-    required this.border,
-    required this.textColor,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: surface,
-      borderRadius: BorderRadius.circular(_AppTokens.radiusMd),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(_AppTokens.radiusMd),
-        splashColor: accent.withOpacity(0.08),
-        child: Container(
-          height: 52,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(_AppTokens.radiusMd),
-            border: Border.all(color: border),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: accent, size: 18),
-              const SizedBox(width: 8),
+              const SizedBox(height: 8),
               Text(
-                label,
-                style: TextStyle(
-                  color: textColor,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
+                'Virtual basket uses practice money — no real trades.',
+                style: TextStyle(color: c.muted, fontSize: 11),
               ),
             ],
           ),
@@ -1946,60 +2032,58 @@ class _ActionButton extends StatelessWidget {
       ),
     );
   }
-}
 
-class _StatCell extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool dark;
-  final bool positive;
-  final bool negative;
+  // ── States ────────────────────────────────────────────────────────────────
 
-  const _StatCell({
-    required this.label,
-    required this.value,
-    required this.dark,
-    this.positive = false,
-    this.negative = false,
-  });
+  Widget _loading(_C c) {
+    return _SkeletonLayout(c: c);
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final bg = dark ? _AppTokens.darkBg : _AppTokens.lightBg;
-    final textC = dark ? _AppTokens.darkText : _AppTokens.lightText;
-    final subC = dark ? _AppTokens.darkSubtext : _AppTokens.lightSubtext;
-    final borderC = dark ? _AppTokens.darkBorder : _AppTokens.lightBorder;
-
-    Color valueColor = textC;
-    if (positive)
-      valueColor = dark ? _AppTokens.bullGreenDark : _AppTokens.bullGreen;
-    if (negative)
-      valueColor = dark ? _AppTokens.bearRedDark : _AppTokens.bearRed;
-
-    return Container(
-      margin: const EdgeInsets.all(2),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(_AppTokens.radiusSm),
-        border: Border.all(color: borderC),
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
+  Widget _error(_C c) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: TextStyle(color: subC, fontSize: 11)),
-            const SizedBox(height: 2),
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(color: c.negBg, shape: BoxShape.circle),
+              child: Icon(Icons.cloud_off_rounded, color: c.neg, size: 28),
+            ),
+            const SizedBox(height: 16),
             Text(
-              value,
+              "Couldn't load this stock",
               style: TextStyle(
-                color: valueColor,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
+                color: c.text,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Check your connection and try again.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.sub, fontSize: 13.5, height: 1.45),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 46,
+              child: ElevatedButton(
+                onPressed: () => _ctrl.fetchStockData(widget.stockname),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text(
+                  'Try again',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
               ),
             ),
           ],
@@ -2009,164 +2093,632 @@ class _StatCell extends StatelessWidget {
   }
 }
 
-class _IndicatorRowData {
-  final String label;
-  final String value;
-  final String tag;
-  const _IndicatorRowData({
-    required this.label,
-    required this.value,
-    this.tag = '',
-  });
-}
+// ─── Skeleton layout ──────────────────────────────────────────────────────────
+// Cards stay solid; only the placeholder bars inside shimmer, so every
+// card reads as a real card while loading.
 
-// ─── Shimmer chart widget (loops via AnimationController) ────────────────────
-
-class _ShimmerChart extends StatefulWidget {
-  final bool dark;
-  const _ShimmerChart({required this.dark});
+class _SkeletonLayout extends StatefulWidget {
+  final _C c;
+  const _SkeletonLayout({required this.c});
 
   @override
-  State<_ShimmerChart> createState() => _ShimmerChartState();
+  State<_SkeletonLayout> createState() => _SkeletonLayoutState();
 }
 
-class _ShimmerChartState extends State<_ShimmerChart>
+class _SkeletonLayoutState extends State<_SkeletonLayout>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _anim;
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  )..repeat();
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat();
-    _anim = Tween<double>(begin: -1.0, end: 2.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
+  _C get c => widget.c;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _a.dispose();
+    super.dispose();
+  }
+
+  Widget _bar({
+    required double width,
+    required double height,
+    double radius = 6,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: c.skeleton,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+
+  Widget _circle(double d) => Container(
+        width: d,
+        height: d,
+        decoration: BoxDecoration(color: c.skeleton, shape: BoxShape.circle),
+      );
+
+  // Solid card + shimmering content
+  Widget _card({required Widget child, EdgeInsets? padding}) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      padding: padding ?? const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.border),
+      ),
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (_, child) => ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (bounds) {
+            final t = _a.value;
+            return LinearGradient(
+              begin: Alignment(-3.0 + 4.0 * t, -0.3),
+              end: Alignment(-1.0 + 4.0 * t, 0.3),
+              colors: [c.skeleton, c.skeletonHi, c.skeleton],
+              stops: const [0.35, 0.5, 0.65],
+            ).createShader(bounds);
+          },
+          child: child,
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _stat() => Column(
+        children: [
+          _bar(width: 70, height: 10),
+          const SizedBox(height: 6),
+          _bar(width: 50, height: 13),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(top: 4, bottom: 24),
+      children: [
+        // ── Hero ──
+        _card(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _circle(40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _bar(width: 150, height: 13),
+                        const SizedBox(height: 6),
+                        _bar(width: 80, height: 11),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _bar(width: 160, height: 38, radius: 8),
+                  const Spacer(),
+                  _bar(width: 78, height: 28, radius: 14),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _bar(width: 120, height: 11),
+              const SizedBox(height: 26),
+              Row(
+                children: [
+                  _bar(width: 90, height: 11),
+                  const Spacer(),
+                  _bar(width: 110, height: 11),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                      child:
+                          _bar(width: double.infinity, height: 4, radius: 2)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(width: 30, height: 10),
+                      const SizedBox(height: 4),
+                      _bar(width: 60, height: 12),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      _bar(width: 30, height: 10),
+                      const SizedBox(height: 4),
+                      _bar(width: 60, height: 12),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              // facts strip as one block (no nested filled container)
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  _bar(width: double.infinity, height: 62, radius: 14),
+                  Row(
+                    children: [
+                      Expanded(child: Center(child: _InvertStat(c: c))),
+                      Container(width: 1, height: 28, color: c.surface),
+                      Expanded(child: Center(child: _InvertStat(c: c))),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // ── Quick read ──
+        _card(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _bar(width: 90, height: 14),
+                  const Spacer(),
+                  _bar(width: 100, height: 26, radius: 13),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _bar(width: 220, height: 11),
+              const SizedBox(height: 16),
+              for (int i = 0; i < 4; i++) ...[
+                Row(
+                  children: [
+                    _circle(18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: [0.85, 0.7, 0.9, 0.6][i],
+                          child: _bar(width: double.infinity, height: 11),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              // averages strip placeholder
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: c.subtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: c.border),
+                ),
+                child: Row(
+                  children: [
+                    _bar(width: 80, height: 11),
+                    const SizedBox(width: 12),
+                    _bar(width: 60, height: 22, radius: 4),
+                    const SizedBox(width: 12),
+                    _bar(width: 60, height: 22, radius: 4),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              _bar(width: 170, height: 12),
+            ],
+          ),
+        ),
+
+        // ── AI tile ──
+        _card(
+          child: Row(
+            children: [
+              _bar(width: 40, height: 40, radius: 12),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bar(width: 180, height: 13),
+                    const SizedBox(height: 7),
+                    _bar(width: 130, height: 11),
+                  ],
+                ),
+              ),
+              _bar(width: 20, height: 20, radius: 6),
+            ],
+          ),
+        ),
+
+        // ── Chart ──
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(width: 110, height: 14),
+                      const SizedBox(height: 6),
+                      _bar(width: 90, height: 11),
+                    ],
+                  ),
+                  const Spacer(),
+                  _bar(width: 90, height: 30, radius: 15),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: List.generate(6, (i) {
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: i == 0 ? 0 : 3),
+                      child:
+                          _bar(width: double.infinity, height: 34, radius: 9),
+                    ),
+                  );
+                }),
+              ),
+              const SizedBox(height: 16),
+              _bar(width: double.infinity, height: 220, radius: 12),
+            ],
+          ),
+        ),
+
+        // ── Scanners ──
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _bar(width: 130, height: 14),
+              const SizedBox(height: 14),
+              for (int i = 0; i < 2; i++) ...[
+                Row(
+                  children: [
+                    _bar(width: 36, height: 36, radius: 10),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _bar(width: 160, height: 12),
+                          const SizedBox(height: 6),
+                          _bar(width: 100, height: 10),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (i == 0) const SizedBox(height: 14),
+              ],
+            ],
+          ),
+        ),
+
+        // ── Alerts ──
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _bar(width: 100, height: 14),
+              const SizedBox(height: 12),
+              _bar(width: double.infinity, height: 48, radius: 12),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 80),
+      ],
+    );
+  }
+}
+
+// Two-line stat drawn in surface colour so it looks "punched out" of the strip.
+class _InvertStat extends StatelessWidget {
+  final _C c;
+  const _InvertStat({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget b(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: c.surface.withOpacity(0.55),
+            borderRadius: BorderRadius.circular(5),
+          ),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [b(70, 10), const SizedBox(height: 6), b(50, 13)],
+    );
+  }
+}
+
+// ─── Shimmer (highlight sweep over a subtree) ─────────────────────────────────
+
+class _Shimmer extends StatefulWidget {
+  final Widget child;
+  final Color baseColor;
+  final Color highlightColor;
+  const _Shimmer({
+    required this.child,
+    required this.baseColor,
+    required this.highlightColor,
+  });
+
+  @override
+  State<_Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<_Shimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _a.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final baseColor =
-        widget.dark ? const Color(0xFF1A1D24) : const Color(0xFFEEF0F5);
-    final shineColor =
-        widget.dark ? const Color(0xFF2C3140) : const Color(0xFFFFFFFF);
-
     return AnimatedBuilder(
-      animation: _anim,
-      builder: (_, __) => CustomPaint(
-        painter: _SkeletonPainter(
-          shimmerX: _anim.value,
-          baseColor: baseColor,
-          shineColor: shineColor,
-          isDark: widget.dark,
-        ),
-        size: const Size(double.infinity, 220),
-      ),
+      animation: _a,
+      builder: (context, _) {
+        return ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (bounds) {
+            final t = _a.value;
+            return LinearGradient(
+              begin: Alignment(-1.0 - 2.0 + 4.0 * t, -0.3),
+              end: Alignment(-1.0 + 0.0 + 4.0 * t, 0.3),
+              colors: [
+                widget.baseColor,
+                widget.highlightColor,
+                widget.baseColor,
+              ],
+              stops: const [0.35, 0.5, 0.65],
+            ).createShader(bounds);
+          },
+          child: widget.child,
+        );
+      },
     );
   }
 }
 
-// ─── Skeleton shimmer painter ─────────────────────────────────────────────────
+// ─── Shared widgets ───────────────────────────────────────────────────────────
 
-class _SkeletonPainter extends CustomPainter {
-  final double shimmerX;
-  final Color baseColor;
-  final Color shineColor;
-  final bool isDark;
+class _Card extends StatelessWidget {
+  final _C c;
+  final Widget child;
+  final EdgeInsets padding;
 
-  const _SkeletonPainter({
-    required this.shimmerX,
-    required this.baseColor,
-    required this.shineColor,
-    required this.isDark,
+  const _Card({
+    required this.c,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = baseColor;
-    final shimmerGradient = LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: [baseColor, shineColor, baseColor],
-      stops: const [0.0, 0.5, 1.0],
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      padding: padding,
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.border),
+      ),
+      child: child,
     );
+  }
+}
 
-    void drawRect(Rect rect, {double radius = 6}) {
-      final rRect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-      canvas.drawRRect(rRect, paint);
-      final shimmerPaint = Paint()
-        ..shader = shimmerGradient.createShader(
-          Rect.fromLTWH(
-            size.width * shimmerX - size.width,
-            0,
-            size.width * 2,
-            size.height,
-          ),
+class _RangeBar extends StatelessWidget {
+  final double progress;
+  final Color color;
+  final _C c;
+
+  const _RangeBar({
+    required this.progress,
+    required this.color,
+    required this.c,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 16,
+      child: LayoutBuilder(builder: (_, cs) {
+        final w = cs.maxWidth;
+        final x = (progress * w).clamp(7.0, w - 7.0).toDouble();
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 5,
+              child: Container(
+                height: 6,
+                decoration: BoxDecoration(
+                  color: c.border,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 5,
+              width: x,
+              child: Container(
+                height: 6,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.45),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            Positioned(
+              left: x - 7,
+              top: 1,
+              child: Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.surface, width: 2.5),
+                ),
+              ),
+            ),
+          ],
         );
-      canvas.drawRRect(rRect, shimmerPaint);
+      }),
+    );
+  }
+}
+
+class _RsiBar extends StatelessWidget {
+  final double rsi;
+  final Color color;
+  final _C c;
+
+  const _RsiBar({required this.rsi, required this.color, required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget zone(int flex, Color col, {bool first = false, bool last = false}) {
+      return Expanded(
+        flex: flex,
+        child: Container(
+          height: 8,
+          decoration: BoxDecoration(
+            color: col,
+            borderRadius: BorderRadius.horizontal(
+              left: Radius.circular(first ? 4 : 0),
+              right: Radius.circular(last ? 4 : 0),
+            ),
+          ),
+        ),
+      );
     }
 
-    for (int i = 0; i < 4; i++) {
-      final y = size.height * 0.15 + (size.height * 0.65 / 3) * i;
-      drawRect(Rect.fromLTWH(0, y - 1, size.width * 0.12, 8), radius: 4);
-      drawRect(Rect.fromLTWH(size.width * 0.15, y - 0.5, size.width * 0.85, 1),
-          radius: 1);
-    }
-
-    final pathPaint = Paint()
-      ..shader = shimmerGradient.createShader(
-        Rect.fromLTWH(
-            size.width * shimmerX - size.width, 0, size.width * 2, size.height),
-      )
-      ..style = PaintingStyle.fill;
-
-    final path = Path();
-    path.moveTo(0, size.height * 0.75);
-    path.cubicTo(
-      size.width * 0.15,
-      size.height * 0.6,
-      size.width * 0.25,
-      size.height * 0.35,
-      size.width * 0.4,
-      size.height * 0.45,
+    return Column(
+      children: [
+        SizedBox(
+          height: 18,
+          child: LayoutBuilder(builder: (_, cs) {
+            final w = cs.maxWidth;
+            final x =
+                (rsi.clamp(0, 100) / 100 * w).clamp(7.0, w - 7.0).toDouble();
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 5,
+                  child: Row(
+                    children: [
+                      zone(30, c.amber.withOpacity(0.3), first: true),
+                      const SizedBox(width: 2),
+                      zone(40, c.border),
+                      const SizedBox(width: 2),
+                      zone(30, c.amber.withOpacity(0.3), last: true),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: x - 7,
+                  top: 2,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.surface, width: 2.5),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Oversold', style: TextStyle(color: c.muted, fontSize: 10.5)),
+            Text('Balanced', style: TextStyle(color: c.muted, fontSize: 10.5)),
+            Text('Overheated',
+                style: TextStyle(color: c.muted, fontSize: 10.5)),
+          ],
+        ),
+      ],
     );
-    path.cubicTo(
-      size.width * 0.5,
-      size.height * 0.52,
-      size.width * 0.6,
-      size.height * 0.25,
-      size.width * 0.75,
-      size.height * 0.30,
-    );
-    path.cubicTo(
-      size.width * 0.85,
-      size.height * 0.33,
-      size.width * 0.92,
-      size.height * 0.45,
-      size.width,
-      size.height * 0.38,
-    );
-    path.lineTo(size.width, size.height * 0.85);
-    path.lineTo(0, size.height * 0.85);
-    path.close();
-    canvas.drawPath(path, pathPaint);
+  }
+}
 
-    for (int i = 0; i < 5; i++) {
-      final x = size.width * 0.05 + (size.width * 0.9 / 4) * i;
-      drawRect(Rect.fromLTWH(x - 12, size.height * 0.9, 24, 8), radius: 4);
-    }
+class _Pulse extends StatefulWidget {
+  final Widget child;
+  const _Pulse({required this.child});
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
   }
 
   @override
-  bool shouldRepaint(_SkeletonPainter old) =>
-      old.shimmerX != shimmerX || old.baseColor != baseColor;
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.45, end: 1.0)
+          .animate(CurvedAnimation(parent: _a, curve: Curves.easeInOut)),
+      child: widget.child,
+    );
+  }
 }
