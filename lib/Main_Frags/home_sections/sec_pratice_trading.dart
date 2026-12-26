@@ -1,111 +1,54 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// ---------------------------------------------------------------------------
-// USAGE (inside any scroll view)
-//
-//   SingleChildScrollView(
-//     child: Column(children: [
-//       const PracticeTradingSection(),
-//     ]),
-//   )
-//
-// Tapping anywhere on the card calls Get.toNamed('/virtual-trading').
-// (Pass `onStart` only if you want to override that.)
-// Leaderboard data comes live from Supabase table `prev_balance`.
-// Follows Theme.of(context).brightness (dark / light).
-// ---------------------------------------------------------------------------
+const _night = Color(0xFF170528);
+const _orange = Color(0xFFF47B20);
 
-/// Fixed colours (brand + character illustration), same in both themes.
-class _PT {
-  static const gold = Color(0xFFF5C842);
-  static const goldDeep = Color(0xFFF0A53A);
-  static const blue = Color(0xFF9EC4E8);
-  static const orange = Color(0xFFE8956A);
-  static const green = Color(0xFF4ADE80);
-  static const bg = Color(0xFF0D1117);
-  static const muted = Color(0xFFA8B3C2);
-  static const text = Color(0xFFE5E7EB);
-  static const skin = Color(0xFFE8B48A);
-  static const skinDark = Color(0xFFD9A074);
-  static const ink = Color(0xFF1F2937);
-  static const border = Color(0xFF2D3748);
-}
-
-/// Theme-dependent colours.
-class _Pal {
-  const _Pal(this.dark);
-  final bool dark;
-
-  // card
-  List<Color> get cardGradient => dark
-      ? const [Color(0xFF161B22), Color(0xFF0D1117)]
-      : const [Color(0xFFFFFFFF), Color(0xFFE9EFFA)];
-  Color get cardBorder => dark
-      ? _PT.gold.withOpacity(0.35)
-      : const Color(0xFFD9A93A).withOpacity(0.55);
-  Color get cardShadow => Colors.black.withOpacity(dark ? 0.5 : 0.10);
-
-  // chips / surfaces
-  Color get surface => dark ? const Color(0xFF161B22) : Colors.white;
-  Color get border => dark ? const Color(0xFF2D3748) : const Color(0xFFDDE3EE);
-  Color get chipShadow => Colors.black.withOpacity(dark ? 0.45 : 0.10);
-  Color get subtleFill =>
-      dark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.04);
-
-  // text
-  Color get title => dark ? Colors.white : const Color(0xFF111827);
-  Color get body => dark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937);
-  Color get muted => dark ? const Color(0xFFA8B3C2) : const Color(0xFF5B6678);
-
-  // accents
-  Color get accent =>
-      dark ? _PT.gold : const Color(0xFFB7791F); // gold text/icons
-  Color get profit => dark ? _PT.green : const Color(0xFF16A34A);
-  Color get progressTrack =>
-      dark ? const Color(0xFF2D3748) : const Color(0xFFDDE3EE);
-  Color get glow => _PT.gold.withOpacity(dark ? 0.28 : 0.30);
-
-  Color rankColor(int rank) {
-    switch (rank) {
-      case 1:
-        return dark ? _PT.gold : const Color(0xFFB7791F);
-      case 2:
-        return dark ? _PT.blue : const Color(0xFF3B82C4);
-      case 3:
-        return dark ? _PT.orange : const Color(0xFFD2693A);
-      default:
-        return muted;
-    }
-  }
-}
-
-class _LbEntry {
-  final String suid;
-  final String name;
-  final double balance;
-  final String? imgUrl;
-  final int rank;
-  const _LbEntry({
-    required this.suid,
-    required this.name,
-    required this.balance,
-    required this.imgUrl,
-    required this.rank,
+/// Colours that change with the theme. Dark is dusk, light is sunrise.
+class _Palette {
+  const _Palette({
+    required this.heroTop,
+    required this.heroBottom,
+    required this.title,
+    required this.body,
+    required this.amount,
+    required this.note,
   });
+
+  final Color heroTop, heroBottom, title, body, amount, note;
+
+  static const dark = _Palette(
+    heroTop: _night,
+    heroBottom: Color(0xFF4C0185),
+    title: Colors.white,
+    body: Color(0xFFD9C8EE),
+    amount: Color(0xFFFFC94D),
+    note: Color(0xFFB9A3D6),
+  );
+
+  static const light = _Palette(
+    heroTop: Color(0xFFF9F5FF),
+    heroBottom: Color(0xFFE8D8FC),
+    title: Color(0xFF2B0A4A),
+    body: Color(0xFF553A70),
+    amount: Color(0xFF8A4B00), // gold is unreadable on a pale background
+    note: Color(0xFF5F477A),
+  );
 }
 
+/// Xi's Dojo. Tap opens '/virtual-trading'.
 class PracticeTradingSection extends StatefulWidget {
   const PracticeTradingSection({
     super.key,
     this.onStart,
-    this.symbol = 'PRACTICE WITH',
-    this.prevClose = '₹3,00,000', // plug in previous-day close from Supabase
+    this.symbol = 'Your practice cash',
+    this.prevClose = '₹3,00,000',
   });
 
-  /// Optional override. Defaults to Get.toNamed('/virtual-trading').
   final VoidCallback? onStart;
   final String symbol;
   final String prevClose;
@@ -114,66 +57,283 @@ class PracticeTradingSection extends StatefulWidget {
   State<PracticeTradingSection> createState() => _PracticeTradingSectionState();
 }
 
-class _PracticeTradingSectionState extends State<PracticeTradingSection>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 6))
-        ..repeat();
-
-  final SupabaseClient _supabase = Supabase.instance.client;
-  List<_LbEntry> _leaders = [];
-  bool _lbLoading = true;
-  bool _lbError = false;
-
-  // Resolved at the top of build(); helpers read from it.
-  _Pal _p = const _Pal(true);
+class _PracticeTradingSectionState extends State<PracticeTradingSection> {
+  List<Map<String, dynamic>> _leaders = [];
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadLeaderboard();
+    _load();
   }
 
-  Future<void> _loadLeaderboard() async {
+  Future<void> _load() async {
     try {
-      final response = await _supabase
+      final rows = await Supabase.instance.client
           .from('prev_balance')
           .select('suid, balance, displayname, imgurl')
           .order('balance', ascending: false)
           .limit(3);
+      _leaders = rows;
+    } catch (e) {
+      debugPrint('Leaderboard load failed: $e');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
 
-      final entries = <_LbEntry>[];
-      for (int i = 0; i < response.length; i++) {
-        final d = response[i];
-        entries.add(_LbEntry(
-          suid: d['suid'] as String,
-          balance: (d['balance'] as num).toDouble(),
-          name: (d['displayname'] as String?) ?? 'Unknown',
-          imgUrl: d['imgurl'] as String?,
-          rank: i + 1,
-        ));
-      }
-      if (!mounted) return;
-      setState(() {
-        _leaders = entries;
-        _lbLoading = false;
-        _lbError = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _lbLoading = false;
-        _lbError = true;
-      });
+  void _open() => widget.onStart != null
+      ? widget.onStart!()
+      : Get.toNamed('/virtual-trading');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final palette =
+        theme.brightness == Brightness.dark ? _Palette.dark : _Palette.light;
+
+    return Material(
+      color: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: _open,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_hero(palette), _board(scheme)],
+        ),
+      ),
+    );
+  }
+
+  Widget _hero(_Palette p) => Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [p.heroTop, p.heroBottom],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // rising sun behind Xi
+                  Positioned(
+                    right: -55,
+                    bottom: -35,
+                    child: CustomPaint(
+                        size: const Size.square(240), painter: _SunPainter()),
+                  ),
+                  const Positioned(
+                    right: -10,
+                    bottom: 0,
+                    child: XiFox(size: 200, fullBody: true),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 200),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 130),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Every pro\nwas once\na beginner.',
+                              style: TextStyle(
+                                color: p.title,
+                                fontSize: 32,
+                                height: 1.08,
+                                letterSpacing: -1,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Train on the last market day. Make your mistakes for free.',
+                            style: TextStyle(
+                                color: p.body, fontSize: 13, height: 1.45),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(widget.symbol,
+                        style: TextStyle(color: p.body, fontSize: 13)),
+                  ),
+                  Text(widget.prevClose,
+                      style: TextStyle(
+                          color: p.amount,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: _open,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _orange,
+                  foregroundColor: _night,
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
+                child: const Text('Start training',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 8),
+              Text('Virtual money only. No real trades.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: p.note, fontSize: 11)),
+            ],
+          ),
+        ),
+      );
+
+  // Podium: 2nd, 1st, 3rd
+  Widget _board(ColorScheme s) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(
+          children: [
+            Text('Dojo masters',
+                style: TextStyle(
+                    color: s.onSurface,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [_step(s, 2, 36), _step(s, 1, 54), _step(s, 3, 26)],
+            ),
+          ],
+        ),
+      );
+
+  Widget _step(ColorScheme s, int rank, double height) {
+    final d = rank <= _leaders.length ? _leaders[rank - 1] : null;
+    final color = const [
+      Color(0xFFFFC94D),
+      Color(0xFF8FB3D9),
+      Color(0xFFD98A5C),
+    ][rank - 1];
+    final name = _loading
+        ? '…'
+        : d == null
+            ? 'Your spot'
+            : (d['displayname'] as String?) ?? 'Trader';
+    final url = d?['imgurl'] as String?;
+    final balance = (d?['balance'] as num?)?.toDouble();
+
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: rank == 1 ? 22 : 18,
+              backgroundColor: color,
+              foregroundImage:
+                  url == null || url.isEmpty ? null : NetworkImage(url),
+              onForegroundImageError:
+                  url == null || url.isEmpty ? null : (_, __) {},
+              child: Text(
+                  d == null || name.isEmpty ? '+' : name[0].toUpperCase(),
+                  style: const TextStyle(
+                      color: _night, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(height: 4),
+            Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: s.onSurface, fontSize: 12)),
+            Text(balance == null ? '' : _money(balance),
+                style: TextStyle(
+                    color: s.onSurfaceVariant,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Container(
+              height: height,
+              width: double.infinity,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: .22),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(10)),
+                border: Border(top: BorderSide(color: color, width: 3)),
+              ),
+              child: Text('$rank',
+                  style: TextStyle(
+                      color: s.onSurface, fontWeight: FontWeight.w900)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _money(double v) {
+    if (v >= 100000) return '₹${(v / 100000).toStringAsFixed(2)}L';
+    if (v >= 1000) return '₹${(v / 1000).toStringAsFixed(1)}K';
+    return '₹${v.toStringAsFixed(0)}';
+  }
+}
+
+class _SunPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    for (var i = 3; i >= 0; i--) {
+      canvas.drawCircle(c, 55.0 + i * 22,
+          Paint()..color = _orange.withValues(alpha: i == 0 ? .85 : .09));
     }
   }
 
   @override
+  bool shouldRepaint(_SunPainter old) => false;
+}
+
+/// Xi, the same ninja fox as optionxi.com.
+/// Default is a portrait (login); [fullBody] adds sunburst, sparks and
+/// embers, with a breathing body, wagging tail and fluttering scarf.
+class XiFox extends StatefulWidget {
+  final double size; // height
+  final bool fullBody;
+  const XiFox({super.key, this.size = 64, this.fullBody = false});
+
+  @override
+  State<XiFox> createState() => _XiFoxState();
+}
+
+class _XiFoxState extends State<XiFox> with SingleTickerProviderStateMixin {
+  late final _c =
+      AnimationController(vsync: this, duration: const Duration(seconds: 12));
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _c.stop();
-      _c.value = 0.97;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.reset();
     } else if (!_c.isAnimating) {
       _c.repeat();
     }
@@ -185,725 +345,178 @@ class _PracticeTradingSectionState extends State<PracticeTradingSection>
     super.dispose();
   }
 
-  double _float(double phase) =>
-      -2 + 2 * math.sin(2 * math.pi * (_c.value * 2 + phase));
+  @override
+  Widget build(BuildContext context) {
+    final full = widget.fullBody;
+    final h = widget.size;
+    final w = full ? h * 490 / 684 : h;
+    final box = full ? '0 0 490 684' : '96 4 364 364';
+    Widget svg(String shapes) => SvgPicture.string(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="$box">'
+          '$shapes</svg>',
+          width: w,
+          height: h,
+        );
+    final art = svg(_art), shut = svg(_shut), shadow = svg(_shadow);
+    bool blinking() => (_c.value * 3) % 1 > .95;
+    double wave(int cycles) => math.sin(_c.value * cycles * 2 * math.pi);
 
-  void _open() {
-    if (widget.onStart != null) {
-      widget.onStart!();
-    } else {
-      Get.toNamed('/virtual-trading');
+    if (!full) {
+      return AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) => Transform.translate(
+          offset: Offset(0, wave(3) * 2),
+          child: ClipRRect(
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(h / 2)),
+            child: Stack(children: [art, if (blinking()) shut]),
+          ),
+        ),
+      );
     }
+
+    // swings one cut-out piece of the artwork around its joint (x, y)
+    Widget swing(int part, double x, double y, double angle) =>
+        Transform.rotate(
+          angle: angle,
+          alignment: Alignment(x / 245 - 1, y / 342 - 1),
+          child: ClipPath(clipper: _XiClipper(part), child: art),
+        );
+
+    return CustomPaint(
+      painter: _FxPainter(_c),
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) => Stack(
+          children: [
+            shadow,
+            Transform.scale(
+              scaleY: 1 + wave(3) * .01,
+              alignment: Alignment.bottomCenter,
+              child: Stack(
+                children: [
+                  swing(1, 199, 512, wave(3) * .045),
+                  swing(2, 210, 337, wave(8) * .05),
+                  ClipPath(clipper: const _XiClipper(0), child: art),
+                  if (blinking()) shut,
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// part: 0 body, 1 tail, 2 scarf
+class _XiClipper extends CustomClipper<Path> {
+  const _XiClipper(this.part);
+  final int part;
+
+  @override
+  Path getClip(Size size) {
+    final k = size.height / 684;
+    Path poly(List<double> p) => Path()
+      ..addPolygon([
+        for (var i = 0; i < p.length; i += 2) Offset(p[i] * k, p[i + 1] * k)
+      ], true);
+
+    // the moving pieces are slightly larger than their holes, to hide seams
+    if (part == 1) {
+      return poly([32, 402, 207, 402, 207, 525, 205, 552, 205, 614, 32, 614]);
+    }
+    if (part == 2) {
+      return poly([
+        0, 332, 0, 286, 148, 286, 148, 305, 180, 305, 180, 295, 220, 295,
+        220, 347, 207, 374, 191, 392, 133, 388, 80, 401, 60, 401 //
+      ]);
+    }
+    final holes = Path.combine(
+      PathOperation.union,
+      poly([40, 402, 199, 402, 199, 525, 197, 552, 197, 606, 40, 606]),
+      poly([
+        0, 330, 0, 288, 146, 288, 146, 307, 182, 307, 182, 297, 218, 297,
+        218, 346, 205, 372, 190, 390, 133, 386, 80, 399, 60, 399 //
+      ]),
+    );
+    return Path.combine(
+        PathOperation.difference, Path()..addRect(Offset.zero & size), holes);
   }
 
   @override
-  Widget build(BuildContext context) {
-    _p = _Pal(Theme.of(context).brightness == Brightness.dark);
-    final p = _p;
-
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth;
-      final narrow = w < 340;
-      final headSize = narrow ? 24.0 : 27.0;
-      final practiceW = (w * 0.44).clamp(140.0, 158.0);
-
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: p.cardBorder),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: p.cardGradient,
-            stops: const [0.0, 0.7],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: p.cardShadow,
-              blurRadius: 32,
-              offset: const Offset(0, 12),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: _open,
-              child: AnimatedBuilder(
-                animation: _c,
-                builder: (context, _) {
-                  final t = _c.value;
-                  final profit =
-                      t < 0.33 ? '+₹320' : (t < 0.66 ? '+₹1,180' : '+₹2,450');
-                  final progress = (t / 0.94).clamp(0.0, 1.0);
-                  final pulse =
-                      0.25 + 0.75 * (0.5 + 0.5 * math.sin(2 * math.pi * t * 4));
-
-                  return Stack(
-                    children: [
-                      // gold glow behind the character
-                      Positioned(
-                        right: -40,
-                        top: 40,
-                        child: Container(
-                          width: 240,
-                          height: 240,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(colors: [
-                              p.glow,
-                              _PT.gold.withOpacity(0.0),
-                            ]),
-                          ),
-                        ),
-                      ),
-
-                      // pill
-                      Positioned(left: 18, top: 18, child: _pill()),
-
-                      // headline
-                      Positioned(
-                        left: 18,
-                        top: 56,
-                        child: Text.rich(
-                          TextSpan(
-                            style: TextStyle(
-                              fontSize: headSize,
-                              height: 1.1,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.8,
-                              color: p.title,
-                            ),
-                            children: [
-                              const TextSpan(text: 'Trade first.\n'),
-                              TextSpan(
-                                text: 'Risk nothing.',
-                                style: TextStyle(color: p.accent),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // subtitle
-                      Positioned(
-                        left: 18,
-                        top: 128,
-                        width: 180,
-                        child: Text(
-                          'Replay yesterday’s market with virtual cash and learn by doing.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.45,
-                            fontWeight: FontWeight.w500,
-                            color: p.muted,
-                          ),
-                        ),
-                      ),
-
-                      // character
-                      Positioned(
-                        right: 6,
-                        top: 70,
-                        width: 170,
-                        height: 215,
-                        child: RepaintBoundary(
-                          child: CustomPaint(painter: _TraderPainter(_c)),
-                        ),
-                      ),
-
-                      // prev close chip
-                      Positioned(
-                        right: 14,
-                        top: 62 + _float(0.4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: _chipDecoration(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${widget.symbol}',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.muted,
-                                ),
-                              ),
-                              const SizedBox(height: 1),
-                              Text(
-                                widget.prevClose,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: p.title,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // practice card
-                      Positioned(
-                        left: 18,
-                        top: 200 + _float(0),
-                        width: practiceW,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 9),
-                          decoration: _chipDecoration(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                children: [
-                                  Opacity(
-                                    opacity: pulse,
-                                    child: Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: p.accent,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      'Virtual profit / loss',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.3,
-                                        color: p.muted,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              SizedBox(
-                                height: 26,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 250),
-                                    child: Text(
-                                      profit,
-                                      key: ValueKey(profit),
-                                      style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: p.profit,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(2),
-                                child: Container(
-                                  height: 4,
-                                  color: p.progressTrack,
-                                  alignment: Alignment.centerLeft,
-                                  child: FractionallySizedBox(
-                                    widthFactor: progress,
-                                    child: Container(color: _PT.gold),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // bottom block: NOT positioned, so it decides the Stack's height
-                      Padding(
-                        // 300 = space for the headline, character and P/L card
-                        padding: const EdgeInsets.fromLTRB(18, 300, 18, 18),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _dataChip(),
-                            const SizedBox(height: 12),
-                            _cta(),
-                            const SizedBox(height: 12),
-                            _leaderboard(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      );
-    });
-  }
-
-  BoxDecoration _chipDecoration(double r) => BoxDecoration(
-        color: _p.surface,
-        borderRadius: BorderRadius.circular(r),
-        border: Border.all(color: _p.border),
-        boxShadow: [
-          BoxShadow(
-            color: _p.chipShadow,
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      );
-
-  Widget _pill() => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: _PT.gold.withOpacity(_p.dark ? 0.14 : 0.22),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _PT.gold.withOpacity(0.5)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.bolt_rounded, size: 12, color: _p.accent),
-            const SizedBox(width: 6),
-            Text(
-              'FREE · NO REAL MONEY',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-                color: _p.accent,
-              ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _dataChip() => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: _p.subtleFill,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _p.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.show_chart_rounded, size: 12, color: _p.accent),
-            const SizedBox(width: 5),
-            Text(
-              'Previous-day data',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: _p.body,
-              ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _cta() => Container(
-        height: 52,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: const LinearGradient(colors: [_PT.gold, _PT.goldDeep]),
-          boxShadow: [
-            BoxShadow(
-              color: _PT.gold.withOpacity(_p.dark ? 0.18 : 0.25),
-              spreadRadius: 4,
-            ),
-            BoxShadow(
-              color: _PT.gold.withOpacity(0.35),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Start Practicing Now',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: _PT.bg,
-              ),
-            ),
-            SizedBox(width: 8),
-            Icon(Icons.arrow_forward_rounded, size: 18, color: _PT.bg),
-          ],
-        ),
-      );
-
-  // -------------------------------------------------------------------------
-  // LIVE LEADERBOARD (top 3 from Supabase `prev_balance`)
-  // -------------------------------------------------------------------------
-
-  static String _formatBalance(double v) {
-    if (v >= 100000) return '₹${(v / 1000).toStringAsFixed(0)}K';
-    if (v >= 1000) return '₹${(v / 1000).toStringAsFixed(1)}K';
-    return '₹${v.toStringAsFixed(0)}';
-  }
-
-  Widget _leaderboard() {
-    Widget body;
-    if (_lbLoading) {
-      body = Column(
-        children: List.generate(3, (_) => _skeletonRow()),
-      );
-    } else if (_lbError || _leaders.isEmpty) {
-      body = Column(
-        children: [
-          for (var r = 1; r <= 3; r++) _openRow(r),
-        ],
-      );
-    } else {
-      body = Column(children: [
-        ..._leaders.map(_leaderRow),
-        for (var r = _leaders.length + 1; r <= 3; r++) _openRow(r),
-      ]);
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-      decoration: BoxDecoration(
-        color: _p.dark ? Colors.white.withOpacity(0.04) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _p.border),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.emoji_events_outlined, size: 15, color: _p.accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'TOP TRADERS',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: _p.muted,
-                  ),
-                ),
-              ),
-              Text(
-                'Climb the leaderboard',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: _p.accent,
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 14, color: _p.accent),
-            ],
-          ),
-          const SizedBox(height: 4),
-          body,
-        ],
-      ),
-    );
-  }
-
-  Widget _leaderRow(_LbEntry e) {
-    final color = _p.rankColor(e.rank);
-    return SizedBox(
-      height: 28,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 16,
-            child: Text(
-              '${e.rank}',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
-            ),
-          ),
-          Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: color, width: 1.5),
-            ),
-            child: ClipOval(
-              child: e.imgUrl != null && e.imgUrl!.isNotEmpty
-                  ? Image.network(
-                      e.imgUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _initials(e.name, color),
-                    )
-                  : _initials(e.name, color),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              e.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: _p.body,
-              ),
-            ),
-          ),
-          Text(
-            _formatBalance(e.balance),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _openRow(int rank) => SizedBox(
-        height: 28,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 16,
-              child: Text(
-                '$rank',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: _p.rankColor(rank),
-                ),
-              ),
-            ),
-            Icon(Icons.add_circle_outline_rounded, size: 22, color: _p.muted),
-            const SizedBox(width: 8),
-            Text(
-              'This spot is open',
-              style: TextStyle(fontSize: 12, color: _p.muted),
-            ),
-          ],
-        ),
-      );
-
-  Widget _initials(String name, Color color) => Container(
-        color: color.withOpacity(0.18),
-        alignment: Alignment.center,
-        child: Text(
-          name.isNotEmpty ? name[0].toUpperCase() : '?',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: color,
-          ),
-        ),
-      );
-
-  Widget _skeletonRow() => SizedBox(
-        height: 28,
-        child: Row(
-          children: [
-            _skeletonBox(12, 12, radius: 6),
-            const SizedBox(width: 10),
-            _skeletonBox(22, 22, radius: 11),
-            const SizedBox(width: 8),
-            Expanded(child: _skeletonBox(double.infinity, 10, radius: 4)),
-            const SizedBox(width: 24),
-            _skeletonBox(34, 10, radius: 4),
-          ],
-        ),
-      );
-
-  Widget _skeletonBox(double w, double h, {double radius = 4}) => Container(
-        width: w == double.infinity ? null : w,
-        height: h,
-        decoration: BoxDecoration(
-          color: (_p.dark ? Colors.white : Colors.black).withOpacity(0.08),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-      );
+  bool shouldReclip(_XiClipper old) => old.part != part;
 }
 
-// ---------------------------------------------------------------------------
-// CHARACTER (drawn in a 160 x 200 design space, scaled to fit)
-// Looks the same in both themes; it sits on the gold glow.
-// ---------------------------------------------------------------------------
-
-class _TraderPainter extends CustomPainter {
-  _TraderPainter(this.anim) : super(repaint: anim);
-  final Animation<double> anim;
-
-  Paint _fill(Color c) => Paint()..color = c;
-  Paint _stroke(Color c, double w) => Paint()
-    ..color = c
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = w
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
-  RRect _rr(double x, double y, double w, double h, double r) =>
-      RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r));
+class _FxPainter extends CustomPainter {
+  _FxPainter(this.t) : super(repaint: t);
+  final Animation<double> t;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = math.min(size.width / 160, size.height / 200);
-    canvas.save();
-    canvas.translate((size.width - 160 * s) / 2, (size.height - 200 * s) / 2);
-    canvas.scale(s);
+    const gold = Color(0xFFFFC94D);
+    final c = Offset(size.width * .55, size.height * .5);
+    final area = Rect.fromCircle(center: c, radius: size.height * .85);
 
-    // glow
-    canvas.drawCircle(
-        const Offset(80, 115), 70, _fill(_PT.gold.withOpacity(0.12)));
-
-    // hoodie
-    canvas.drawPath(
-      Path()
-        ..moveTo(14, 200)
-        ..quadraticBezierTo(14, 142, 80, 136)
-        ..quadraticBezierTo(146, 142, 146, 200)
-        ..close(),
-      _fill(_PT.gold),
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(62, 138)
-        ..quadraticBezierTo(80, 156, 98, 138)
-        ..lineTo(94, 134)
-        ..quadraticBezierTo(80, 146, 66, 134)
-        ..close(),
-      _fill(const Color(0xFFB8901A)),
-    );
-
-    // neck + head
-    canvas.drawRRect(_rr(70, 116, 20, 24, 6), _fill(_PT.skinDark));
-    canvas.drawOval(
-        Rect.fromCenter(center: const Offset(80, 95), width: 56, height: 64),
-        _fill(_PT.skin));
-
-    // hair
-    canvas.drawPath(
-      Path()
-        ..moveTo(52, 94)
-        ..quadraticBezierTo(50, 56, 80, 56)
-        ..quadraticBezierTo(110, 56, 108, 94)
-        ..quadraticBezierTo(102, 74, 80, 74)
-        ..quadraticBezierTo(60, 74, 52, 94)
-        ..close(),
-      _fill(_PT.ink),
-    );
-
-    // headphones
-    canvas.drawPath(
-      Path()
-        ..moveTo(49, 98)
-        ..quadraticBezierTo(46, 52, 80, 52)
-        ..quadraticBezierTo(114, 52, 111, 98),
-      _stroke(_PT.blue, 5),
-    );
-    canvas.drawRRect(_rr(43, 92, 10, 20, 5), _fill(_PT.blue));
-    canvas.drawRRect(_rr(107, 92, 10, 20, 5), _fill(_PT.blue));
-
-    // face
-    canvas.drawCircle(const Offset(70, 97), 2.4, _fill(_PT.ink));
-    canvas.drawCircle(const Offset(90, 97), 2.4, _fill(_PT.ink));
-    canvas.drawPath(
-      Path()
-        ..moveTo(71, 108)
-        ..quadraticBezierTo(80, 116, 89, 108),
-      _stroke(const Color(0xFF8B5A3C), 2.5),
-    );
-
-    // ---- hand + phone (tilted) ------------------------------------------
-    canvas.save();
-    canvas.translate(115, 170);
-    canvas.rotate(-8 * math.pi / 180);
-    canvas.translate(-115, -170);
-
-    // palm
-    canvas.drawPath(
-      Path()
-        ..moveTo(96, 182)
-        ..quadraticBezierTo(90, 194, 98, 202)
-        ..lineTo(128, 202)
-        ..quadraticBezierTo(132, 190, 126, 180)
-        ..close(),
-      _fill(_PT.skin),
-    );
-    // fingertips (right edge)
-    for (final y in const [152.0, 164.0, 176.0]) {
-      canvas.drawRRect(_rr(132, y, 11, 10, 5), _fill(_PT.skin));
+    // turning sunburst
+    final rays = Paint()
+      ..shader = RadialGradient(
+        colors: [gold.withValues(alpha: .55), gold.withValues(alpha: 0)],
+      ).createShader(area);
+    for (var i = 0; i < 12; i++) {
+      canvas.drawArc(
+          area, (i + t.value * 2) * math.pi / 6, math.pi / 13, true, rays);
     }
-    // thumb behind the phone (left edge)
-    canvas.drawLine(const Offset(100, 188), const Offset(87, 160),
-        _stroke(_PT.skinDark, 11));
-    canvas.drawLine(
-        const Offset(100, 188), const Offset(87, 160), _stroke(_PT.skin, 9.5));
-    canvas.drawPath(
-      Path()
-        ..moveTo(85, 170)
-        ..quadraticBezierTo(89, 172, 93, 170),
-      _stroke(_PT.skinDark, 0.9),
-    );
 
-    // phone body + screen
-    canvas.drawRRect(_rr(93, 128, 44, 70, 9), _fill(const Color(0xFF0B0F14)));
-    canvas.drawRRect(_rr(93, 128, 44, 70, 9), _stroke(_PT.text, 2));
-    canvas.drawRRect(_rr(97, 133, 36, 60, 6), _fill(const Color(0xFF111827)));
-    canvas.drawRRect(_rr(101, 138, 14, 3, 1.5), _fill(_PT.muted));
-    canvas.drawRRect(_rr(101, 144, 22, 5, 2), _fill(Colors.white));
+    // twinkling stars: x, y, radius, phase
+    for (final (x, y, r, phase) in const [
+      (-.12, .2, 9.0, .1),
+      (1.04, .08, 6.0, .4),
+      (-.02, .48, 5.0, .7),
+      (1.06, .46, 8.0, .25),
+      (.18, .0, 5.0, .55),
+    ]) {
+      final o = Offset(size.width * x, size.height * y);
+      final s =
+          r * (.35 + .65 * math.sin((t.value * 5 + phase) * math.pi).abs());
+      final star = Path()..moveTo(o.dx, o.dy - s);
+      for (final (dx, dy) in [(s, 0.0), (0.0, s), (-s, 0.0), (0.0, -s)]) {
+        star.quadraticBezierTo(o.dx, o.dy, o.dx + dx, o.dy + dy);
+      }
+      canvas.drawPath(star, Paint()..color = gold);
+    }
 
-    // animated chart: line draws in, area fades in
-    final f = (anim.value * 1.875) % 1.0;
-    final draw = Curves.easeInOut.transform((f / 0.7).clamp(0.0, 1.0));
-    final area = ((f - 0.1) / 0.6).clamp(0.0, 1.0);
-
-    final line = Path()
-      ..moveTo(99, 176)
-      ..lineTo(106, 167)
-      ..lineTo(112, 171)
-      ..lineTo(120, 159)
-      ..lineTo(126, 163)
-      ..lineTo(131, 153);
-    final areaPath = Path.from(line)
-      ..lineTo(131, 180)
-      ..lineTo(99, 180)
-      ..close();
-    canvas.drawPath(areaPath, _fill(_PT.green.withOpacity(0.18 * area)));
-    final metric = line.computeMetrics().first;
-    canvas.drawPath(
-        metric.extractPath(0, metric.length * draw), _stroke(_PT.green, 2));
-
-    // buy bar
-    canvas.drawRRect(_rr(101, 184, 28, 6, 3), _fill(_PT.gold));
-
-    canvas.restore();
-    canvas.restore();
+    // rising embers
+    for (var i = 0; i < 8; i++) {
+      final p = (t.value * 3 + i / 8) % 1;
+      canvas.drawCircle(
+        Offset(size.width * ((i * .37) % 1.15 - .05), size.height * (1 - p)),
+        1 + 2.5 * (1 - p),
+        Paint()..color = const Color(0xFFF47B20).withValues(alpha: 1 - p),
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _TraderPainter old) => false;
+  bool shouldRepaint(_FxPainter old) => false;
 }
+
+const _shadow =
+    '<ellipse cx="317" cy="670" rx="150" ry="9" fill="#000000" opacity=".18"/>';
+
+const _shut = '''
+<ellipse cx="289" cy="213" rx="25" ry="28" fill="#F97232"/><ellipse cx="384" cy="210" rx="21" ry="29" fill="#F97232"/>
+<path d="M267 213Q289 228 311 213M366 210Q384 226 402 210" stroke="#14152E" stroke-width="6" stroke-linecap="round" fill="none"/>
+''';
+
+// traced artwork from the website
+const _art = '''
+<g transform="scale(0.5)">
+<path fill="#131634" fill-rule="evenodd" d="M370.0 1348.9C333.6 1346.5 332.0 1345.6 335.3 1329.5C339.5 1309.1 357.5 1283.4 382.9 1261.6C391.7 1254.1 392.9 1252.6 395.4 1246.4C397.0 1242.6 401.4 1233.2 405.1 1225.5C410.4 1214.7 412.4 1209.5 413.7 1202.7C416.3 1189.1 416.1 1189.0 396.0 1193.4C389.1 1194.9 380.4 1196.6 376.5 1197.1C372.6 1197.6 364.8 1198.8 359.1 1199.6C348.7 1201.2 338.5 1200.9 333.0 1198.8C331.6 1198.3 325.0 1197.4 318.3 1196.9C289.9 1194.8 254.5 1182.1 222.0 1162.7C185.2 1140.6 166.9 1122.1 178.5 1118.7C187.4 1116.0 187.1 1114.8 173.7 1101.2C145.0 1071.9 127.0 1036.3 116.6 988.3C115.2 981.9 122.3 979.0 130.7 982.5C139.2 986.1 140.9 983.5 138.0 971.2C136.8 966.4 135.3 956.4 134.5 949.0C133.7 941.6 132.8 934.1 132.5 932.3C132.1 930.6 132.5 924.9 133.5 919.6C134.5 914.3 135.0 909.0 134.6 907.7C133.1 901.4 147.6 844.9 154.1 832.0C156.5 827.1 164.0 820.4 168.6 819.0C173.4 817.5 226.3 816.0 230.5 817.2C232.1 817.6 235.4 818.0 237.8 818.0C242.5 818.0 257.9 820.8 273.5 824.5C288.1 827.9 291.9 828.7 308.3 831.5C320.6 833.6 325.8 835.1 338.1 840.0C358.1 848.0 359.6 847.9 360.2 838.5C360.8 829.5 367.4 829.4 392.0 837.7C432.0 851.3 467.7 870.0 492.8 890.6C508.3 903.3 506.7 903.4 520.7 889.8C534.9 875.9 535.0 875.7 535.0 858.8C535.0 841.1 535.4 841.7 519.7 835.5C500.9 828.1 498.0 824.8 490.5 802.1C485.7 787.4 484.8 787.2 472.2 799.1C440.3 829.1 442.4 828.2 435.7 815.0C433.7 810.9 431.2 804.8 430.2 801.5C428.4 795.5 428.4 795.5 420.6 795.5C413.6 795.5 412.6 795.3 410.9 793.1C403.1 783.6 422.2 724.5 444.8 688.2C447.6 683.7 450.0 679.4 450.1 678.7C451.0 671.8 447.0 673.9 432.2 688.1C370.5 747.3 335.1 760.7 272.5 748.6C264.9 747.1 232.6 748.0 222.2 749.9C203.7 753.4 188.6 760.0 167.5 773.9C152.0 784.1 151.0 784.2 146.3 775.3C137.8 759.1 132.5 726.0 134.0 698.3C134.6 688.1 134.3 687.7 119.6 680.6C97.0 669.6 77.2 662.8 51.5 657.5C23.0 651.5 22.9 648.0 50.7 628.2C111.9 584.6 185.7 577.8 276.0 607.5C311.8 619.3 316.1 620.2 335.0 620.2C358.5 620.2 358.6 620.1 360.7 597.8C361.5 589.5 361.9 582.1 361.6 581.4C360.3 577.9 349.6 582.5 333.3 593.7C327.9 597.4 320.7 602.3 317.2 604.7C307.3 611.4 304.4 610.3 301.4 599.0C298.9 589.6 298.8 531.3 301.3 523.0C305.1 509.9 304.5 504.0 299.4 504.0C294.0 504.0 264.4 516.9 242.0 529.0C225.3 538.1 223.3 532.8 231.2 500.5C236.9 477.2 249.9 445.1 261.4 426.1C267.5 416.2 265.7 412.7 256.0 414.9C253.5 415.5 249.9 416.0 248.0 416.0C243.8 416.0 218.1 420.9 206.3 423.9C188.3 428.5 186.5 425.8 194.9 406.8C212.4 367.6 244.0 326.3 275.2 301.6C284.9 294.0 286.6 291.5 283.6 289.1C281.6 287.4 251.2 277.6 237.0 274.0C222.2 270.3 220.0 269.1 220.0 264.9C220.0 253.3 275.8 214.5 313.9 199.5C334.8 191.4 336.2 189.9 333.5 179.1C332.6 175.6 331.5 166.7 331.0 159.3C330.4 152.0 329.6 144.0 329.1 141.7C327.4 133.0 328.5 94.7 330.6 90.4C334.9 81.6 359.2 83.9 401.4 97.1C415.7 101.6 415.7 101.6 432.0 97.7C449.7 93.4 455.4 92.9 481.6 92.9C502.4 92.9 508.8 93.3 518.3 95.0C544.0 99.5 544.2 102.9 515.6 40.2C506.1 19.3 507.5 17.3 528.4 21.9C583.5 34.0 635.8 63.5 678.7 106.7C699.1 127.3 697.7 126.9 707.5 113.1C724.3 89.3 763.8 51.0 771.5 51.0C786.3 51.0 823.4 142.7 829.9 195.5C830.5 200.4 831.5 207.4 832.1 211.0C832.7 214.6 833.5 222.7 833.9 229.0C834.9 243.3 834.2 242.1 846.2 252.6C859.4 264.3 883.4 291.1 894.6 306.7C904.3 320.2 902.3 322.8 880.7 324.3C860.8 325.7 861.2 324.8 870.9 343.9C886.7 375.0 903.1 424.0 900.4 431.7C898.5 437.2 895.1 436.2 877.5 424.7C853.1 408.8 852.7 408.9 858.2 430.9C860.2 438.9 862.4 448.4 863.1 452.0C864.8 461.0 866.1 463.2 873.2 468.7C887.2 479.3 885.2 485.1 859.1 511.1C832.3 537.8 807.1 554.0 769.6 568.6C759.5 572.5 760.7 574.9 776.8 582.6C798.2 592.9 798.5 599.0 778.9 621.8C773.1 628.5 773.4 632.1 780.2 635.6C796.8 644.2 813.8 657.3 816.0 663.1C817.2 666.4 819.1 669.6 820.3 670.4C821.5 671.1 826.2 673.9 830.7 676.6C854.0 690.2 866.0 708.4 866.0 730.2C866.0 735.8 866.5 743.0 867.2 746.2C874.2 780.1 834.3 823.9 796.2 824.0C785.9 824.0 785.0 826.0 787.0 842.9C789.2 860.2 790.1 867.6 790.6 870.9C791.0 873.6 793.7 876.9 803.7 886.9C837.2 920.6 894.0 998.7 894.0 1011.2C894.0 1016.0 888.6 1022.8 877.3 1032.3C861.3 1045.6 861.9 1043.4 869.4 1061.8C886.6 1104.0 887.0 1102.7 851.6 1120.5C831.5 1130.7 831.7 1130.4 831.3 1145.7C831.1 1155.6 830.6 1158.3 828.4 1164.2C825.7 1171.1 825.7 1171.1 826.9 1187.8C827.6 1197.0 828.5 1209.9 828.9 1216.5C830.8 1244.0 834.0 1249.1 855.4 1258.4C899.0 1277.2 923.6 1299.7 929.0 1325.6C932.8 1343.7 930.0 1345.3 893.5 1347.1C844.7 1349.4 713.0 1342.4 707.8 1337.3C703.7 1333.2 703.0 1308.6 705.9 1270.4C707.2 1254.4 707.2 1254.4 704.5 1243.9C703.0 1238.2 701.2 1229.9 700.5 1225.5C696.8 1202.4 695.0 1195.6 692.0 1191.5C688.4 1186.8 683.8 1178.0 682.1 1172.9C680.2 1167.0 676.9 1164.7 669.2 1163.9C656.1 1162.5 654.0 1160.0 654.0 1146.1C654.0 1135.2 652.8 1133.8 642.5 1133.2C634.8 1132.7 633.8 1133.6 630.9 1143.3C625.4 1161.9 622.3 1164.8 610.1 1163.1C586.4 1159.8 583.0 1160.1 579.5 1165.8C573.5 1175.6 566.9 1183.9 562.0 1187.7C551.8 1195.6 549.6 1198.2 546.6 1206.0C541.7 1218.4 532.4 1237.3 529.2 1241.3C522.4 1249.8 516.1 1273.7 513.0 1302.7C512.6 1307.2 511.9 1311.4 511.6 1311.9C511.2 1312.5 510.5 1317.7 510.0 1323.4C508.5 1340.1 506.3 1342.4 488.4 1345.5C469.7 1348.7 398.1 1350.8 370.0 1348.9ZM560.3 401.9C570.2 399.2 570.5 382.0 560.7 378.6C550.4 375.0 543.7 393.9 552.7 401.0C555.7 403.3 555.4 403.3 560.3 401.9Z"/>
+<path fill="#26284A" fill-rule="evenodd" d="M356.5 1335.5C355.9 1335.3 354.2 1334.9 352.7 1334.6C344.3 1332.7 352.6 1307.0 361.6 1307.0C363.3 1307.0 370.1 1303.7 374.0 1301.0C375.4 1300.0 379.1 1298.9 382.3 1298.6C385.4 1298.3 390.2 1297.2 392.8 1296.2C401.3 1292.9 433.5 1296.1 446.3 1301.5C461.4 1307.8 480.0 1323.4 480.0 1329.8C480.0 1331.4 471.5 1333.8 462.0 1335.0C454.5 1335.9 359.1 1336.4 356.5 1335.5ZM828.7 1332.1C815.6 1330.9 815.0 1328.2 824.9 1315.7C838.7 1298.3 851.4 1291.8 876.9 1289.1C885.4 1288.2 885.4 1288.2 891.0 1292.5C909.8 1306.9 920.3 1326.7 911.5 1331.0C908.1 1332.6 845.1 1333.5 828.7 1332.1ZM760.5 1328.5C760.0 1328.3 750.6 1327.6 739.8 1327.1C729.0 1326.6 719.2 1325.7 718.2 1325.1C712.5 1322.1 712.6 1308.8 718.5 1276.0C719.9 1268.5 719.9 1266.6 718.5 1258.8C715.7 1242.7 716.6 1241.0 728.0 1241.0C744.5 1241.0 781.2 1236.0 801.4 1230.9C817.8 1226.8 817.9 1226.9 822.0 1244.7C824.3 1254.5 825.9 1256.7 833.7 1261.2C843.0 1266.5 843.0 1267.3 833.2 1271.0C806.4 1281.2 781.0 1308.4 781.0 1327.0C781.0 1328.7 764.0 1329.9 760.5 1328.5ZM492.0 1304.2C470.1 1279.9 440.6 1269.4 405.5 1273.5C385.5 1275.9 385.2 1275.3 398.1 1261.3C405.9 1252.9 410.2 1245.0 415.9 1228.5C420.9 1214.1 421.4 1214.0 440.2 1220.9C459.4 1228.0 482.6 1234.0 504.5 1237.5C517.1 1239.6 518.0 1241.3 512.3 1253.6C508.7 1261.5 507.6 1271.0 509.5 1277.6C511.7 1285.1 511.4 1287.0 507.6 1291.7C505.8 1294.1 503.7 1298.1 503.1 1300.7C500.4 1311.3 498.9 1311.8 492.0 1304.2ZM672.4 1152.3C667.2 1151.3 666.7 1149.4 665.9 1127.2C665.5 1115.8 664.6 1096.8 663.9 1085.0C662.7 1063.5 662.7 1063.5 665.4 1058.3C668.5 1052.0 668.6 1050.3 665.9 1047.4C664.6 1046.0 664.0 1044.3 664.2 1042.8C664.6 1040.7 664.8 1040.8 666.3 1044.2C668.6 1049.4 668.6 1049.4 705.3 1048.2C740.9 1047.0 741.8 1047.0 742.6 1050.9C743.6 1055.6 743.9 1055.9 747.9 1057.1C751.6 1058.2 761.0 1057.4 779.8 1054.4C784.1 1053.7 787.0 1050.8 787.0 1047.2C787.0 1043.0 789.7 1041.2 797.9 1039.7C810.8 1037.2 813.3 1033.3 810.0 1020.9C808.9 1016.8 806.6 1007.4 804.9 1000.0C803.2 992.6 800.0 980.4 797.9 973.0C792.5 954.3 792.8 949.0 799.0 949.0C802.8 949.0 806.3 953.2 811.4 964.0C813.8 969.2 818.3 977.8 821.4 983.0C829.3 996.2 841.3 1021.1 847.0 1036.0C849.7 1042.9 853.4 1052.3 855.3 1057.0C872.4 1099.1 873.0 1095.0 847.8 1107.6C828.5 1117.2 828.5 1117.2 822.4 1116.5C816.3 1115.9 816.2 1115.9 814.0 1119.1C808.1 1127.3 748.9 1143.6 711.0 1147.5C707.4 1147.9 698.1 1149.3 690.2 1150.6C682.3 1151.9 675.6 1152.9 675.2 1152.9C674.8 1152.8 673.5 1152.5 672.4 1152.3ZM598.0 1148.5C587.0 1146.9 551.0 1138.9 534.7 1134.4C503.1 1125.7 480.8 1117.3 432.0 1095.5C413.1 1087.1 412.8 1090.1 436.3 1052.7C453.0 1026.1 455.3 1024.4 465.4 1030.8C471.9 1035.0 482.9 1036.9 487.6 1034.7C493.8 1031.7 532.5 1036.4 549.0 1042.1C556.6 1044.7 566.7 1044.4 570.8 1041.3C573.0 1039.6 580.5 1025.6 604.7 977.6C607.7 971.6 611.6 964.4 613.4 961.6C615.2 958.8 619.2 951.5 622.4 945.5C635.3 920.6 639.5 916.8 646.5 923.2C650.1 926.5 650.2 926.7 651.0 936.5C651.4 942.0 652.5 948.2 653.4 950.2C654.7 953.2 654.8 954.8 653.9 959.4C652.3 967.1 653.3 971.4 657.5 974.6C661.6 977.7 662.2 982.4 659.4 988.8C657.1 993.9 656.1 1000.2 655.0 1016.5C654.0 1032.6 654.7 1029.7 642.0 1068.0C636.6 1084.2 629.2 1107.0 625.6 1118.5C614.5 1153.6 616.7 1151.3 598.0 1148.5ZM549.0 1052.0C550.2 1051.3 550.2 1050.7 549.4 1049.3C548.0 1046.9 544.7 1046.5 543.1 1048.4C540.3 1051.8 545.0 1054.6 549.0 1052.0ZM438.8 823.2C432.2 815.8 426.0 796.6 429.2 793.8C432.5 791.0 443.9 787.8 448.0 788.5C462.9 791.3 464.2 800.8 451.8 815.3C449.0 818.5 447.0 821.4 447.4 821.7C447.7 822.0 447.5 822.9 446.9 823.7C445.3 825.6 440.6 825.3 438.8 823.2ZM576.0 809.5C553.1 804.8 514.0 779.5 506.5 764.6C496.6 744.8 517.3 692.5 541.4 676.0C545.3 673.4 551.2 668.3 554.5 664.8C563.5 655.2 573.0 653.3 584.5 658.9C598.5 665.6 602.7 671.4 595.8 674.3C586.1 678.4 589.4 681.2 604.5 681.9C620.9 682.7 622.2 684.1 631.6 709.5C636.3 722.3 638.5 726.4 640.1 725.4C642.8 723.8 643.5 748.3 640.8 750.1C640.3 750.4 638.5 755.3 636.9 761.0C623.8 806.2 610.7 816.6 576.0 809.5ZM788.7 810.3C787.2 808.9 788.1 804.8 791.0 800.2C803.8 779.4 802.2 746.4 787.0 716.1C780.0 702.1 780.8 697.7 791.1 695.0C815.2 688.5 846.4 709.3 853.5 736.5C861.8 768.4 839.0 802.3 804.6 809.5C796.7 811.1 789.8 811.5 788.7 810.3ZM703.0 797.8C696.5 796.0 694.6 791.1 699.4 788.9C704.0 786.8 712.9 794.0 710.0 797.5C708.6 799.2 707.9 799.2 703.0 797.8ZM725.5 784.9C723.3 784.5 719.9 784.1 717.9 784.1C707.4 783.9 709.1 779.5 724.3 766.8C731.0 761.3 738.8 754.4 741.6 751.4C751.2 741.1 754.5 744.3 753.8 763.2C753.0 785.2 747.5 789.5 725.5 784.9ZM687.4 776.5C687.1 775.1 687.3 771.2 687.9 767.7C691.3 748.2 687.4 719.8 679.0 702.5C672.8 689.7 674.4 688.5 693.1 692.5C727.9 700.0 733.5 703.3 738.3 718.5C743.1 734.1 741.0 742.3 729.7 751.6C700.0 776.0 688.9 782.6 687.4 776.5ZM446.8 776.4C444.3 773.9 447.2 771.9 456.6 770.0C466.0 768.1 467.1 767.0 469.4 758.2C470.8 752.5 472.9 751.0 476.4 753.3C482.6 757.4 477.2 768.8 466.6 774.2C462.5 776.3 448.2 777.9 446.8 776.4ZM691.9 648.4C689.3 647.7 686.7 646.4 686.1 645.6C685.1 644.4 683.1 644.2 676.7 644.6C658.6 645.8 657.9 644.7 655.1 610.0C651.7 568.5 651.4 569.1 672.8 573.3C680.3 574.8 687.5 576.0 688.6 576.0C689.8 576.0 691.5 577.1 692.4 578.4C693.9 580.8 696.5 582.2 716.2 591.4C726.1 595.9 726.6 596.4 726.0 601.5C725.6 605.7 720.4 613.3 713.5 619.8C709.6 623.5 705.9 627.2 705.4 628.1C704.9 628.9 703.1 630.6 701.3 631.8C697.7 634.4 693.6 640.5 694.5 642.0C695.6 643.8 698.6 643.1 701.0 640.5C705.4 635.9 709.1 638.4 706.6 644.3C704.2 650.1 700.6 651.1 691.9 648.4ZM298.4 466.5C293.4 463.0 291.2 451.9 294.9 448.6C299.6 444.4 309.6 444.6 314.1 449.1C320.8 455.8 306.2 472.1 298.4 466.5ZM371.3 440.3C370.1 437.1 373.3 426.2 382.1 403.7C394.7 371.8 393.8 370.2 369.5 380.9C362.9 383.8 353.0 388.2 347.5 390.6C328.8 398.8 328.0 396.8 341.2 374.2C363.2 336.4 383.3 310.5 413.6 281.0C437.6 257.7 447.5 249.2 452.2 248.0C458.7 246.2 471.9 239.0 473.8 236.2C475.8 233.1 473.7 231.0 465.7 228.4C456.2 225.3 455.4 222.0 462.4 215.1C464.8 212.7 466.6 210.2 466.4 209.5C465.7 207.7 466.4 207.4 482.4 201.7C508.7 192.5 524.0 188.4 525.2 190.4C526.2 191.9 538.9 188.5 541.4 186.0C547.5 180.0 497.6 142.5 445.1 113.8C434.6 108.0 452.0 104.4 490.0 104.5C510.5 104.6 518.4 105.8 540.7 112.6C562.5 119.2 562.8 119.0 557.0 102.4C551.5 86.9 539.8 58.7 535.5 50.8C528.5 37.7 531.8 35.5 549.6 41.5C619.3 64.8 677.2 110.5 709.5 167.5C715.1 177.4 718.0 179.3 720.1 174.6C721.8 171.1 719.3 164.2 711.3 149.8C706.0 140.2 704.9 137.5 705.5 135.3C707.5 127.1 749.2 81.1 758.5 76.9C768.2 72.4 768.2 73.3 756.9 100.5C748.8 120.2 737.2 149.5 731.9 163.7C728.2 173.8 728.6 174.4 743.5 180.5C748.5 182.6 753.2 184.6 754.0 185.1C754.8 185.6 759.7 188.5 764.8 191.5C769.9 194.6 777.0 198.4 780.4 200.0C783.8 201.5 788.3 204.2 790.2 205.9C792.2 207.6 795.7 209.9 798.1 210.9C804.7 213.8 806.9 218.1 803.5 221.4C798.7 226.2 801.4 229.3 824.5 245.0C841.7 256.7 878.9 300.6 876.6 306.6C875.0 310.7 854.8 305.8 843.6 298.5C833.2 291.8 831.3 293.8 837.8 304.8C840.0 308.5 843.4 314.7 845.4 318.7C847.3 322.7 850.9 329.0 853.4 332.7C858.7 341.0 861.3 346.1 864.4 354.2C865.7 357.7 869.1 366.1 872.0 373.0C880.6 393.4 884.8 412.0 880.7 412.0C875.8 412.0 827.0 366.6 824.3 359.5C823.7 357.8 822.2 353.4 821.0 349.5C815.9 332.9 805.6 318.9 804.1 326.6C803.1 332.0 799.7 332.1 788.8 327.1C780.9 323.6 780.1 321.3 784.6 315.5C791.3 306.7 791.5 295.7 785.5 258.3C781.3 232.0 761.2 220.1 708.0 212.4C651.9 204.4 597.4 209.6 582.6 224.4C571.1 235.8 571.0 276.8 582.4 301.6C586.7 310.9 586.4 311.2 570.2 315.0C563.8 316.5 551.3 319.7 542.5 321.9C519.7 327.8 516.1 326.6 525.7 315.9C543.8 295.8 560.5 270.0 555.5 270.0C554.7 270.0 551.7 272.8 548.9 276.2C517.0 314.7 470.3 361.2 418.9 405.5C377.9 440.9 372.9 444.6 371.3 440.3ZM840.4 435.6C833.9 429.1 838.2 420.0 847.7 420.0C851.7 420.0 853.0 422.1 853.0 429.0C853.0 438.4 846.6 441.8 840.4 435.6ZM547.6 419.7C545.9 418.4 543.3 405.1 544.3 402.6C546.6 396.8 562.5 407.6 560.6 413.7C559.5 417.3 550.1 421.6 547.6 419.7Z"/>
+<path fill="#A02337" fill-rule="evenodd" d="M789.5 1330.4C784.5 1329.6 779.9 1328.9 779.3 1328.8C777.7 1328.6 778.6 1322.5 781.3 1315.0C787.5 1298.0 806.6 1279.5 826.5 1271.2C830.9 1269.4 835.7 1267.3 837.2 1266.6C838.6 1265.8 840.2 1265.5 840.7 1265.9C841.1 1266.4 844.2 1267.3 847.4 1267.9C855.7 1269.7 882.3 1283.2 885.0 1286.9C887.6 1290.6 887.4 1290.7 875.4 1291.9C850.4 1294.5 831.3 1306.3 822.3 1324.8C820.7 1328.0 818.8 1330.7 818.0 1330.9C814.3 1332.0 797.7 1331.7 789.5 1330.4ZM476.0 1327.0C468.4 1312.2 441.6 1299.9 413.0 1298.0C375.2 1295.6 367.0 1276.3 401.6 1271.5C415.7 1269.5 435.4 1269.9 444.5 1272.4C465.7 1278.2 498.5 1300.8 499.6 1310.4C501.6 1327.0 498.6 1331.0 484.6 1331.0C478.0 1331.0 478.0 1331.0 476.0 1327.0ZM358.5 1307.2C360.2 1300.1 367.5 1291.7 371.0 1292.8C376.9 1294.7 378.6 1300.7 374.1 1303.9C365.9 1309.8 357.4 1311.6 358.5 1307.2ZM716.8 1231.5C713.0 1229.4 708.0 1213.6 708.0 1203.5C708.0 1198.6 709.8 1198.0 728.8 1197.0C749.8 1195.9 771.3 1192.3 792.0 1186.4C814.7 1179.9 814.8 1180.0 815.7 1202.6C816.3 1215.8 816.3 1215.8 813.7 1217.5C800.6 1226.1 726.6 1236.8 716.8 1231.5ZM505.5 1228.5C487.3 1225.6 442.2 1212.3 431.1 1206.6C426.5 1204.2 426.4 1201.7 430.6 1188.9C437.8 1166.4 437.1 1166.8 458.7 1174.3C473.0 1179.4 512.3 1190.3 526.0 1193.1C537.3 1195.4 537.9 1197.2 532.0 1210.8C523.1 1231.4 523.1 1231.3 505.5 1228.5ZM680.4 1036.9C676.4 1035.8 676.1 1034.9 674.9 1021.0C674.4 1014.7 673.6 1005.2 673.0 1000.0C672.5 994.8 671.3 982.4 670.5 972.5C667.5 938.6 664.0 904.5 662.4 895.2C659.5 878.1 658.6 878.5 701.5 879.4C748.3 880.4 757.0 880.9 758.9 883.2C761.6 886.4 783.5 953.5 791.9 984.5C803.1 1026.2 803.4 1028.1 797.3 1030.6C787.5 1034.7 690.7 1039.9 680.4 1036.9ZM535.5 1028.5C516.7 1024.6 486.7 1019.3 455.5 1014.5C442.7 1012.5 441.0 1011.8 441.0 1008.5C441.0 1004.3 470.0 964.2 491.6 938.5C495.8 933.5 502.0 926.1 505.5 921.9C514.9 910.6 537.9 887.1 541.1 885.4C542.8 884.6 547.0 884.0 551.7 884.0C556.0 883.9 566.2 883.2 574.5 882.4C590.3 880.8 639.3 879.4 643.5 880.4C647.4 881.4 646.6 884.5 639.9 895.4C632.4 907.7 617.2 934.8 607.0 954.0C602.8 962.0 597.5 971.4 595.3 975.0C590.3 983.1 584.8 994.0 575.8 1013.4C565.4 1036.1 568.0 1035.2 535.5 1028.5ZM854.7 1028.2C853.9 1027.3 851.1 1021.8 848.5 1016.0C844.2 1006.3 835.1 988.7 814.8 950.6C810.4 942.4 804.7 932.5 802.1 928.6C799.5 924.7 795.0 917.5 792.0 912.5C789.1 907.5 785.0 901.2 782.9 898.5C778.4 892.5 777.4 889.2 779.3 886.6C785.9 877.5 839.6 939.8 872.8 995.2C881.7 1010.0 881.7 1011.2 871.3 1021.1C861.7 1030.3 858.0 1031.9 854.7 1028.2ZM546.9 871.3C544.5 868.5 544.3 838.0 546.7 835.2C549.8 831.4 593.9 823.9 611.7 824.1C619.2 824.2 624.0 823.6 632.0 821.7C653.4 816.4 767.6 821.1 774.0 827.5C776.8 830.3 778.2 866.8 775.6 868.9C774.5 869.8 759.6 869.8 711.3 868.9C646.6 867.7 637.8 867.9 578.5 871.5C548.3 873.3 548.5 873.3 546.9 871.3ZM748.3 813.0C743.3 811.4 743.3 809.0 748.4 799.7C755.9 785.9 760.0 765.9 758.0 752.4C754.5 729.2 744.4 708.2 730.5 695.2C721.3 686.5 722.2 684.3 735.1 684.1C746.7 683.9 763.1 692.0 768.3 700.5C769.3 702.1 771.6 706.0 773.4 709.0C775.2 712.0 778.5 717.4 780.7 721.0C796.0 745.8 795.5 781.7 779.4 806.0C775.0 812.6 758.9 816.2 748.3 813.0ZM627.0 809.5C625.9 808.2 626.6 806.0 631.3 796.2C635.2 788.0 637.5 781.6 639.0 774.8C641.1 764.6 641.8 748.2 640.0 751.0C639.3 752.0 639.1 748.8 639.3 741.0C639.4 734.7 639.1 728.4 638.6 727.1C638.0 725.5 638.1 725.0 638.9 725.4C642.0 727.3 638.0 708.9 632.6 696.0C625.8 680.0 628.7 678.3 651.7 684.6C662.2 687.5 664.5 689.0 668.7 696.0C687.5 727.1 685.6 782.4 665.2 797.1C653.9 805.3 629.9 813.0 627.0 809.5ZM424.2 770.8C420.9 767.5 430.8 736.6 441.7 716.0C444.7 710.2 448.6 702.8 450.2 699.5C472.1 655.4 531.0 617.4 561.2 627.9C568.3 630.3 566.7 632.0 554.3 635.6C530.1 642.5 505.3 661.6 491.1 684.2C475.9 708.5 469.9 720.1 464.0 737.1C456.6 758.0 455.5 759.5 442.9 764.6C439.4 766.1 434.4 768.3 431.8 769.6C426.4 772.4 425.8 772.4 424.2 770.8ZM156.3 762.2C150.7 758.6 145.4 723.2 147.1 701.0C148.1 688.1 148.0 685.9 146.6 683.2C142.6 675.4 104.6 657.5 74.0 649.0C57.8 644.5 57.0 644.2 57.0 641.3C57.0 637.6 61.3 634.4 75.0 627.8C140.5 596.4 198.4 594.6 275.5 621.6C330.0 640.7 336.2 640.4 415.8 614.6C447.5 604.3 451.1 604.3 457.9 614.8C462.4 621.9 462.1 623.7 454.7 632.2C446.9 641.1 446.0 642.8 446.0 648.0C446.0 655.0 443.4 658.4 425.6 675.4C379.4 719.6 354.6 734.5 321.2 738.3C310.6 739.5 305.5 739.1 279.0 735.4C237.6 729.7 199.4 737.5 168.1 758.1C160.8 763.0 158.6 763.7 156.3 762.2ZM772.6 688.4C765.1 681.0 786.2 668.3 802.3 670.5C814.4 672.2 828.0 678.6 828.0 682.6C828.0 684.1 827.3 684.2 822.8 683.4C809.6 681.3 797.2 682.3 787.4 686.3C777.3 690.4 774.9 690.7 772.6 688.4ZM675.2 681.5C671.7 680.7 664.3 678.5 658.7 676.6C653.1 674.7 644.3 672.4 639.2 671.6C626.3 669.6 619.9 664.7 624.4 660.2C629.7 654.8 723.4 660.7 727.8 666.7C730.5 670.4 728.2 671.9 711.5 677.5C695.4 682.9 686.0 684.0 675.2 681.5ZM756.3 679.0C754.7 678.3 753.4 675.7 751.0 667.9C747.4 656.3 747.6 654.2 752.2 651.6C754.0 650.6 757.7 647.9 760.3 645.7C766.2 640.9 769.0 641.0 777.4 646.4C780.4 648.3 785.2 651.1 787.9 652.5C796.8 656.9 796.6 660.0 787.5 662.0C780.8 663.5 775.0 667.0 770.2 672.5C764.5 679.0 760.7 680.8 756.3 679.0ZM462.0 653.8C457.8 649.3 459.9 642.4 468.9 631.1C475.0 623.5 475.3 621.0 470.7 614.9C449.7 587.3 449.8 588.1 466.5 582.1C515.6 564.4 572.1 560.1 626.7 570.2C642.1 573.0 641.7 572.4 643.5 593.4C644.3 602.5 645.4 612.9 645.9 616.3C649.6 639.8 648.6 646.0 641.1 646.0C635.4 646.0 597.0 633.1 585.9 627.5C551.4 610.1 510.8 617.2 480.5 646.0C469.2 656.7 466.0 658.1 462.0 653.8ZM721.6 649.1C720.6 647.6 720.2 628.6 721.1 626.9C721.5 626.0 725.2 622.0 729.3 617.9C742.2 604.9 744.4 595.5 736.0 589.2C728.2 583.3 728.5 580.0 736.9 580.0C744.5 580.0 770.2 590.3 776.2 595.7C780.4 599.4 778.0 603.9 757.5 630.4C747.0 644.0 725.3 655.2 721.6 649.1Z"/>
+<path fill="#D13F36" fill-rule="evenodd" d="M372.4 1297.6C367.8 1292.7 368.0 1290.0 373.1 1285.3C378.0 1280.8 380.2 1280.8 383.9 1285.2C386.0 1287.7 389.4 1290.1 393.1 1291.7C400.7 1295.0 400.6 1296.4 392.5 1298.9C379.8 1302.9 377.1 1302.7 372.4 1297.6ZM381.2 291.8C379.4 289.5 368.3 262.6 365.2 253.0C350.4 207.4 342.4 158.9 343.2 119.6C343.6 96.5 343.7 96.5 385.6 107.0C413.5 114.0 414.2 114.7 412.0 133.5C409.7 153.5 411.5 152.6 392.5 143.0C372.0 132.6 368.0 132.5 368.0 142.6C368.0 171.5 392.5 257.4 404.7 271.2C406.7 273.5 405.7 275.0 395.7 285.2C387.9 293.2 383.8 295.0 381.2 291.8Z"/>
+<path fill="#FEEFDE" fill-rule="evenodd" d="M263.5 1169.0C249.9 1166.8 238.8 1160.8 211.2 1140.8C196.8 1130.3 195.4 1127.6 203.8 1126.5C216.7 1124.8 216.2 1123.0 199.0 1108.1C168.3 1081.4 148.9 1052.2 138.0 1016.3C133.7 1002.1 137.2 999.2 151.0 1005.4C160.4 1009.7 162.3 1007.6 158.5 996.9C142.6 951.9 142.8 902.3 159.0 857.0C168.0 832.1 167.3 832.8 184.5 829.0C197.3 826.1 235.8 829.6 272.0 837.0C282.7 839.1 298.2 842.1 306.3 843.5C314.5 844.9 321.9 846.4 322.9 847.0C323.9 847.5 329.2 849.0 334.8 850.4C344.2 852.7 356.1 857.7 357.4 859.9C357.8 860.4 360.2 861.9 362.8 863.2C365.4 864.5 367.7 865.8 368.0 866.1C368.3 866.4 370.3 867.5 372.4 868.6C377.7 871.0 375.1 872.1 358.6 874.4C345.0 876.4 337.7 878.7 337.2 881.3C336.8 883.0 342.9 891.5 354.7 905.9C365.0 918.5 364.3 922.1 350.0 929.2C335.0 936.7 320.5 942.9 307.0 947.6C286.1 955.0 286.0 955.0 285.4 957.4C284.0 963.2 298.2 986.7 318.5 1011.9C324.5 1019.4 322.9 1023.2 309.6 1032.2C295.0 1042.2 274.8 1049.7 254.8 1052.5C238.4 1054.8 239.0 1054.6 239.0 1058.0C239.0 1064.5 256.1 1093.7 269.9 1110.9C278.3 1121.4 276.4 1124.2 258.5 1128.1C241.9 1131.7 242.2 1134.8 260.0 1147.8C271.3 1156.1 273.0 1157.9 273.0 1161.6C273.0 1165.5 271.1 1170.1 269.6 1169.9C269.0 1169.8 266.2 1169.4 263.5 1169.0ZM685.0 578.3C683.1 578.0 677.6 577.0 672.8 575.9C668.0 574.9 663.0 574.0 661.8 574.0C660.6 574.0 659.0 573.3 658.1 572.4C654.6 569.0 645.8 563.1 642.8 562.1C621.0 555.1 563.1 551.6 535.5 555.6C520.6 557.8 509.9 558.1 508.0 556.5C507.2 555.7 502.9 553.8 498.5 552.2C494.1 550.6 484.2 546.5 476.5 543.1C437.6 525.8 434.3 522.7 446.6 514.6C454.8 509.1 454.4 508.5 435.5 495.9C408.8 478.1 408.7 478.2 448.3 457.0C458.7 451.5 460.0 450.2 458.1 446.7C457.4 445.5 456.2 443.3 455.4 441.8C452.5 436.5 455.6 434.3 471.2 430.5C488.9 426.2 506.4 427.8 524.6 435.5C529.5 437.6 535.7 440.0 538.4 441.0C541.6 442.2 545.3 444.8 549.4 448.8C581.6 480.6 619.0 441.4 605.2 390.3C601.2 375.5 602.4 374.3 614.6 380.4C621.5 383.9 627.8 389.3 635.7 398.3C638.0 401.0 640.3 402.9 640.9 402.6C644.8 400.1 645.8 427.3 642.1 437.4C638.2 448.4 638.8 448.8 651.1 443.1C679.4 430.0 701.2 428.9 722.0 439.5C728.3 442.7 730.1 444.9 727.6 446.4C719.2 451.4 718.9 454.4 726.0 461.1C736.6 471.0 740.1 471.5 757.0 465.5C779.7 457.3 789.0 427.1 779.9 390.8C777.6 381.6 778.0 380.0 782.6 380.0C787.4 380.0 793.2 385.5 797.1 393.9C802.0 404.5 802.6 405.5 803.8 405.2C806.3 404.7 804.4 429.2 801.2 439.7C798.7 447.6 798.9 448.0 806.8 448.0C815.3 448.0 821.4 450.8 829.5 458.2C839.5 467.3 852.5 476.9 858.4 479.5C861.5 480.9 864.0 482.5 864.0 483.0C864.0 485.3 861.0 489.6 857.8 492.0C856.0 493.3 854.0 494.8 853.5 495.2C853.0 495.7 850.3 497.4 847.7 499.0C842.8 502.1 842.6 502.3 841.5 507.5C840.1 513.8 822.9 527.5 798.0 542.1C772.4 557.0 741.7 567.9 706.0 574.5C698.6 575.8 692.4 577.4 692.2 578.0C691.8 579.0 691.4 579.0 685.0 578.3ZM706.4 510.5C717.6 507.6 720.4 507.4 725.4 509.5C731.6 512.1 733.3 508.1 727.9 503.6C723.4 499.8 721.4 499.6 710.6 502.4C693.4 506.9 680.7 505.4 667.9 497.5C660.4 492.9 654.6 494.3 659.1 499.6C668.0 510.4 688.6 515.1 706.4 510.5ZM400.2 269.8C384.1 243.0 360.0 149.2 366.1 136.5C369.0 130.4 378.4 132.1 395.4 141.5C400.9 144.5 406.3 147.3 407.4 147.6C408.4 148.0 410.4 149.5 411.6 151.0C412.9 152.5 419.9 158.2 427.2 163.8C434.5 169.3 443.6 177.2 447.5 181.3C470.8 206.3 471.2 206.8 469.1 209.4C468.4 210.2 467.3 210.7 466.6 210.4C465.9 210.1 461.1 211.9 455.9 214.4C433.9 224.9 432.0 228.3 445.5 233.0C457.8 237.2 457.0 239.7 440.4 250.6C435.9 253.5 427.4 259.5 421.6 264.0C412.8 270.7 405.8 275.0 403.7 275.0C403.6 275.0 402.0 272.6 400.2 269.8ZM795.5 212.8C794.4 212.2 791.2 210.0 788.5 207.9C785.7 205.8 780.8 202.9 777.7 201.5C774.6 200.2 770.3 198.0 768.2 196.7C766.2 195.4 761.9 192.8 758.8 191.0C751.2 186.5 751.2 188.1 759.5 164.9C772.9 127.4 774.1 125.0 779.2 126.3C786.4 128.1 805.8 198.7 802.6 211.4C801.9 214.2 799.1 214.8 795.5 212.8Z"/>
+<path fill="#F97232" fill-rule="evenodd" d="M321.0 1186.3C289.0 1184.0 265.1 1174.3 269.4 1165.4C271.6 1160.6 270.5 1158.9 260.3 1151.4C237.6 1134.9 237.4 1130.2 258.9 1125.4C273.8 1122.0 274.4 1121.2 267.9 1112.9C254.7 1096.3 239.7 1071.7 237.0 1062.3C234.7 1054.6 237.8 1051.0 246.5 1051.0C267.2 1051.0 302.1 1037.4 315.8 1024.0C320.3 1019.5 320.0 1018.4 310.7 1006.8C294.5 986.6 283.0 966.5 283.0 958.7C283.0 953.1 283.1 953.0 300.0 947.5C323.9 939.6 356.3 924.6 358.2 920.5C359.8 917.0 359.0 915.7 346.1 899.6C328.7 877.9 329.8 875.7 360.5 871.5C367.1 870.6 372.7 869.8 373.0 869.7C373.3 869.7 375.2 870.0 377.3 870.4C385.1 872.1 385.8 868.5 379.5 858.0C371.4 844.6 374.6 842.1 390.0 850.0C392.4 851.2 403.8 856.0 415.4 860.6C446.8 873.2 467.3 884.8 485.7 900.2C498.5 911.0 499.0 913.2 490.2 923.6C477.4 939.0 471.6 946.4 457.4 966.0C422.5 1013.8 421.5 1016.0 430.0 1023.5C436.8 1029.6 436.6 1030.8 424.0 1050.9C398.8 1091.4 398.8 1091.7 419.4 1102.7C432.3 1109.6 432.5 1109.9 429.4 1120.5C425.9 1132.0 425.4 1140.0 427.5 1148.4C429.6 1156.6 429.1 1162.7 426.0 1166.9C417.5 1178.9 361.3 1189.3 321.0 1186.3ZM483.0 557.1C452.5 550.5 421.8 540.7 397.8 530.0C380.5 522.3 379.1 519.7 389.5 514.5C399.4 509.6 399.3 509.5 375.8 495.6C350.1 480.4 344.5 474.4 352.1 470.2C365.8 462.6 379.3 451.7 400.5 431.0C411.0 420.8 420.6 412.0 461.0 376.0C473.7 364.7 491.0 349.8 495.3 346.5C502.7 341.0 569.8 324.2 579.8 325.4C587.0 326.3 603.4 333.9 619.8 343.8C644.4 358.7 642.6 357.8 644.7 355.7C647.3 353.1 640.9 341.3 631.2 330.9C622.8 322.0 622.2 319.6 627.8 318.1C639.3 314.8 710.8 318.7 738.2 324.0C753.3 326.9 753.9 328.2 745.5 339.3C732.2 356.7 734.0 367.0 748.3 355.5C774.6 334.5 784.0 333.0 804.3 346.4C813.5 352.5 819.2 372.4 824.0 414.4C826.8 438.8 828.5 442.0 853.3 467.4C865.1 479.5 865.7 480.3 864.1 482.9C861.9 486.3 845.8 476.3 828.5 461.0C818.8 452.4 815.1 450.6 806.5 450.5C795.9 450.4 795.4 449.3 799.5 435.0C800.4 432.0 801.4 424.3 801.7 418.0C802.1 409.6 802.7 406.2 803.8 405.4C806.3 403.6 806.4 396.0 804.0 386.9C802.4 380.7 802.0 377.1 802.5 372.9C803.4 363.9 797.1 360.4 780.9 361.2C751.1 362.6 731.1 396.0 737.3 433.8C739.1 444.7 738.9 445.8 734.7 446.4C729.1 447.2 726.8 446.6 723.8 443.8C710.9 431.8 682.4 432.4 652.6 445.2C636.4 452.2 634.7 451.0 639.5 435.8C643.2 424.3 643.1 413.2 639.3 403.3C638.9 402.3 639.1 401.9 639.7 402.3C642.3 403.9 642.8 394.6 640.5 389.6C625.3 357.6 581.1 344.0 541.4 359.0C525.1 365.2 524.9 365.6 532.0 373.5C537.8 379.9 537.6 379.1 534.9 390.0C531.5 403.5 533.1 415.5 541.3 437.2C544.5 445.7 543.0 446.0 528.9 439.9C506.8 430.3 488.8 428.3 469.5 433.4C456.7 436.7 455.8 437.6 459.3 442.9C464.5 450.7 463.6 452.0 448.0 460.2C430.7 469.3 419.5 476.4 419.2 478.6C418.8 481.3 421.3 483.3 436.5 493.3C458.7 507.9 459.4 509.2 448.8 516.3C442.4 520.4 441.9 521.7 445.2 524.7C449.2 528.4 485.0 544.9 503.2 551.4C521.9 558.2 507.1 562.3 483.0 557.1ZM839.2 504.8C839.6 500.2 851.2 491.8 853.7 494.3C854.8 495.4 850.4 501.5 846.1 504.7C840.6 509.0 838.8 509.0 839.2 504.8ZM717.3 292.1C713.6 289.8 713.3 288.6 712.5 272.5C711.6 255.3 714.3 250.5 722.9 254.7C727.3 256.9 728.3 260.0 729.8 275.8C731.5 292.7 727.3 298.2 717.3 292.1ZM693.2 290.3C691.3 289.4 688.0 286.3 685.8 283.3C680.6 276.4 679.7 276.4 674.5 283.3C670.9 288.1 667.3 290.0 661.8 290.0C651.7 290.0 650.8 285.1 658.7 274.4C668.2 261.7 668.3 261.1 660.6 251.2C651.6 239.4 650.2 235.4 654.2 232.6C659.6 228.8 668.9 231.5 674.7 238.6C679.1 244.1 680.1 244.1 686.1 238.5C691.8 233.2 695.0 232.2 700.4 234.1C707.0 236.4 706.7 240.3 699.0 250.9C691.6 261.3 691.5 260.7 700.0 273.1C710.7 289.0 707.4 297.3 693.2 290.3ZM714.2 248.4C712.4 247.2 712.0 246.0 712.2 243.2C712.9 234.6 726.0 235.4 726.0 244.0C726.0 249.2 719.0 251.8 714.2 248.4ZM811.5 222.5C809.3 221.2 806.6 220.0 805.5 220.0C802.0 220.0 800.3 215.4 799.7 204.0C798.6 184.9 782.4 128.0 778.1 128.0C776.2 128.0 770.3 142.3 760.0 171.7C754.5 187.6 754.5 187.5 749.5 185.7C726.6 177.3 724.6 175.1 728.9 163.5C735.0 147.2 745.9 119.7 753.5 101.5C758.3 89.9 762.4 79.3 762.7 77.9C763.2 75.3 767.5 72.0 770.3 72.0C778.8 72.0 803.1 129.3 811.9 170.0C813.7 178.0 816.0 188.6 817.0 193.5C822.5 218.7 820.6 228.2 811.5 222.5ZM466.6 206.8C465.1 204.6 460.2 199.3 445.5 183.3C441.6 179.2 432.4 171.1 425.0 165.5C407.0 151.8 406.7 151.5 407.9 145.9C408.4 143.5 409.2 135.8 409.6 128.8C410.3 116.1 410.3 116.1 413.4 116.6C427.0 119.0 457.6 134.3 485.0 152.5C528.8 181.7 534.6 189.6 515.2 194.1C509.9 195.3 497.5 199.1 487.7 202.6C467.4 209.9 468.6 209.7 466.6 206.8Z"/>
+<path fill="#D6D2D4" fill-rule="evenodd" d="M762.5 312.0C760.3 311.6 752.3 310.1 744.7 308.6C715.0 303.0 709.6 302.6 665.0 302.5C642.2 302.5 619.0 302.9 613.4 303.4C593.3 305.1 588.4 300.2 584.5 274.0C581.7 256.0 583.1 239.8 588.0 233.0C598.3 218.6 670.6 215.8 728.5 227.5C770.2 235.9 772.2 237.7 778.1 273.9C783.0 303.7 778.4 315.0 762.5 312.0ZM727.1 288.6C728.5 285.6 726.6 265.5 724.5 260.4C722.8 256.2 718.4 254.7 716.3 257.6C714.1 260.5 714.9 284.6 717.3 288.3C719.7 292.0 725.5 292.2 727.1 288.6ZM704.5 288.0C705.3 286.7 702.8 282.1 696.3 272.9C692.0 266.7 691.0 264.5 691.0 261.2C691.0 257.2 691.2 256.9 700.4 243.9C706.9 235.0 696.4 232.5 687.5 240.9C680.5 247.5 679.1 247.4 671.9 239.9C666.2 233.9 666.2 233.9 660.8 234.2C653.3 234.6 653.3 236.6 660.8 246.7C671.8 261.5 671.8 261.8 660.6 277.0C655.4 284.1 655.0 285.6 658.4 287.1C662.9 289.2 667.7 287.4 671.8 282.0C676.6 275.7 679.1 274.5 683.0 276.5C684.7 277.4 686.0 278.4 686.0 278.9C686.0 284.4 701.9 292.2 704.5 288.0ZM722.0 246.5C723.7 244.5 722.5 240.4 719.9 239.7C717.5 239.1 713.6 242.4 714.6 244.3C716.9 248.4 719.8 249.2 722.0 246.5Z"/>
+</g>
+''';

@@ -16,16 +16,15 @@ class AuthService {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (BuildContext context, snapshot) {
         // Handle loading state
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Scaffold(backgroundColor: Colors.white);
         }
         // Handle auth state
         if (snapshot.hasData) {
           // User is logged in
           return Homepage();
-          // return ModernTradingLoginPage();
+          // return ModernLoginPage();
         } else {
           // User is not logged in
           return ModernLoginPage();

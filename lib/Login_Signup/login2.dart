@@ -1,528 +1,316 @@
-import 'dart:async';
-import 'dart:math' as math;
-import 'dart:ui';
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:optionxi/Auth_Service/auth_service.dart';
 import 'package:optionxi/DB_Services/database_read.dart';
 import 'package:optionxi/DataModels/dm_reg_users.dart';
 import 'package:optionxi/Helpers/constants.dart';
 import 'package:optionxi/Helpers/date_conversion.dart';
 import 'package:optionxi/Helpers/global_snackbar_get.dart';
+import 'package:optionxi/components/cust_xi_fox.dart';
+
+const _purple = Color(0xFF4C0185); // same as splash
+const _orange = Color(0xFFF47B20); // Xi's fur
+const _foxSize = 132.0;
+const _foxVisible = 112.0; // the rest stays hidden behind the sheet
 
 class ModernLoginPage extends StatefulWidget {
-  const ModernLoginPage({Key? key}) : super(key: key);
+  const ModernLoginPage({super.key});
 
   @override
   State<ModernLoginPage> createState() => _ModernLoginPageState();
 }
 
 class _ModernLoginPageState extends State<ModernLoginPage>
-    with TickerProviderStateMixin {
-  // late AnimationController _orbitController;
-  late AnimationController _innerOrbitController;
-  late AnimationController _outerOrbitController;
+    with SingleTickerProviderStateMixin {
+  late final _intro = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100));
+  late final _rise = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(.3, .85, curve: Curves.easeOutBack));
+  late final _grip = CurvedAnimation(
+      parent: _intro, curve: const Interval(.75, 1, curve: Curves.easeOutBack));
 
-  late AnimationController _pulseController;
-  late AnimationController _centerPulseController;
-  bool _isLoading = false;
-
-  final List<BrokerNode> innerOrbitBrokers = [
-    BrokerNode("Zerodha", "assets/loginicons/improvement.png", 0),
-    BrokerNode("Upstox", "assets/loginicons/bellcurve.png", 120),
-    BrokerNode("Fyers", "assets/loginicons/dollar.png", 240),
-  ];
-
-  final List<BrokerNode> outerOrbitBrokers = [
-    BrokerNode("Angel", "assets/loginicons/donut_chart.png", 60),
-    BrokerNode("ICICI", "assets/loginicons/line_chart.png", 180),
-    BrokerNode("Groww", "assets/loginicons/venn_diagram.png", 300),
-  ];
+  String? _busy; // provider currently signing in
 
   @override
-  void initState() {
-    super.initState();
-
-    _innerOrbitController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 30), // little faster
-    )..repeat();
-
-    _outerOrbitController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 45), // slightly slower
-    )..repeat();
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
-
-    _centerPulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2000),
-    )..repeat(reverse: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _intro.value = 1;
+    } else if (_intro.isDismissed) {
+      _intro.forward();
+    }
   }
 
   @override
   void dispose() {
-    _innerOrbitController.dispose();
-    _outerOrbitController.dispose();
-
-    _pulseController.dispose();
-    _centerPulseController.dispose();
+    _rise.dispose();
+    _grip.dispose();
+    _intro.dispose();
     super.dispose();
+  }
+
+  Future<void> _signIn(String provider, Future<void> Function() auth) async {
+    if (_busy != null) return;
+    HapticFeedback.lightImpact();
+    setState(() => _busy = provider);
+    try {
+      await auth();
+      final current = FirebaseAuth.instance.currentUser;
+      if (current != null) {
+        final dates = Date_Conversions();
+        final user = dm_reg_user()
+          ..rgEmail = current.email
+          ..rgName = current.displayName
+          ..rgImage = current.photoURL
+          ..rgTimeinmill = dates.getTimeinmill()
+          ..rgTime = dates.getCurrentDate(Constants.TIME_format)
+          ..rgDate = dates.getCurrentDate(Constants.DATE_format);
+        await DatabaseReadService().getUserDetail(current.uid, user);
+        return; // keep the spinner while the app navigates away
+      }
+    } catch (e, s) {
+      debugPrint('$provider sign-in failed: $e\n$s');
+      GlobalSnackBarGet().showGetError(
+        "Sign-in failed",
+        "Couldn't sign in with $provider. Please try again.",
+      );
+    }
+    if (mounted) setState(() => _busy = null);
   }
 
   @override
   Widget build(BuildContext context) {
-    const bgGradientStart = Color(0xFF0F172A);
-
-    return Scaffold(
-      backgroundColor: bgGradientStart,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Single scrollable column
-          SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: MediaQuery.of(context).size.height,
-              ),
-              child: IntrinsicHeight(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: _purple,
+        body: CustomPaint(
+          painter: _RingsPainter(),
+          child: CustomScrollView(
+            physics: const ClampingScrollPhysics(),
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top padding
-                    SizedBox(height: MediaQuery.of(context).padding.top + 20),
-
-                    // Orbital system
-                    SizedBox(
-                      height: MediaQuery.of(context).size.height * 0.5,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final double minSide = math.min(
-                              constraints.maxWidth, constraints.maxHeight);
-                          final double baseRadius = minSide * 0.35;
-                          final double r1 = baseRadius * 0.6;
-                          final double r2 = baseRadius * 0.9;
-
-                          return Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Center Pulse with pulsating rings
-                              _buildCenterPulse(r1),
-
-                              // Orbit Rings
-                              _buildOrbitRing(r1 * 2),
-                              _buildOrbitRing(r2 * 2),
-
-                              // Center Logo
-                              _buildCenterLogo(),
-
-                              // Inner Brokers
-                              ...innerOrbitBrokers
-                                  .map((broker) => _buildOrbitingBroker(
-                                        broker: broker,
-                                        radius: r1,
-                                        controller: _innerOrbitController,
-                                      )),
-
-                              // Outer Brokers
-                              ...outerOrbitBrokers
-                                  .map((broker) => _buildOrbitingBroker(
-                                        broker: broker,
-                                        radius: r2,
-                                        controller: _outerOrbitController,
-                                      )),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-
-                    // Small margin between orbital and login
-                    // const SizedBox(height: 24),
-
-                    // Login Card
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: _buildGlassLoginCard(),
-                    ),
-
-                    // Bottom padding
-                    const SizedBox(height: 40),
+                    Expanded(child: _headline()),
+                    _fox(),
+                    _sheet(context),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-
-          // Loading Overlay
-          if (_isLoading)
-            Container(
-              color: Colors.black87,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const CircularProgressIndicator(
-                        color: Color(0xFF6366F1),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Connecting to markets...',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCenterPulse(double radius) {
-    return AnimatedBuilder(
-      animation: _centerPulseController,
-      builder: (context, _) {
-        final scale = 1.0 + (_centerPulseController.value * 0.2);
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            // Outer pulsating ring
-            Container(
-              width: radius * 2.2 * scale,
-              height: radius * 2.2 * scale,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF6366F1)
-                      .withOpacity(0.3 * (1 - _centerPulseController.value)),
-                  width: 2,
-                ),
-              ),
-            ),
-            // Inner pulsating ring
-            Container(
-              width: radius * 1.8 * (2 - scale),
-              height: radius * 1.8 * (2 - scale),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF6366F1)
-                      .withOpacity(0.4 * _centerPulseController.value),
-                  width: 2,
-                ),
-              ),
-            ),
-            // Gradient pulse
-            Container(
-              width: radius * 1.8,
-              height: radius * 1.8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF6366F1)
-                        .withOpacity(0.15 * _pulseController.value),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildOrbitRing(double diameter) {
-    return Container(
-      width: diameter,
-      height: diameter,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white.withOpacity(0.08),
-          width: 1.5,
         ),
       ),
     );
   }
 
-  Widget _buildCenterLogo() {
-    return AnimatedBuilder(
-      animation: _pulseController,
-      builder: (context, child) {
-        return Transform.scale(
-          scale: 1.0 + (_pulseController.value * 0.05),
-          child: Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF4F46E5).withOpacity(0.4),
-                  blurRadius: 30,
-                  spreadRadius: 5,
-                ),
-              ],
-            ),
-            child: Image.asset(
-              "assets/images/option_xi_w.png",
-              fit: BoxFit.contain,
-              errorBuilder: (c, o, s) =>
-                  const Icon(Icons.error, color: Colors.white),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildOrbitingBroker({
-    required BrokerNode broker,
-    required double radius,
-    required AnimationController controller,
-  }) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, child) {
-        final double currentAngle = (controller.value * 2 * math.pi);
-        final double startAngleRad = broker.startAngleDeg * (math.pi / 180);
-        final double finalAngle = currentAngle + startAngleRad;
-
-        return Transform.translate(
-          offset: Offset(
-            math.cos(finalAngle) * radius,
-            math.sin(finalAngle) * radius,
-          ),
-          child: _buildBrokerBubble(broker),
-        );
-      },
-    );
-  }
-
-  Widget _buildBrokerBubble(BrokerNode broker) {
-    return Container(
-      width: 35,
-      height: 35,
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: const Color.fromARGB(255, 213, 212, 212),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.15)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF6366F1).withOpacity(0.3),
-            blurRadius: 12,
-            spreadRadius: -2,
-          ),
-        ],
-      ),
-      child: Image.asset(
-        broker.logoPath,
-        fit: BoxFit.contain,
-      ),
-    );
-  }
-
-  Widget _buildGlassLoginCard() {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 400),
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: Colors.white.withOpacity(0.1),
-              width: 1,
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withOpacity(0.1),
-                Colors.white.withOpacity(0.02),
-              ],
-            ),
-          ),
+  Widget _headline() => SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 40, 28, 24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Image.asset('assets/images/option_xi_w.png', height: 44),
+              const SizedBox(height: 24),
               const Text(
-                "Welcome Back",
+                'Learn the market before you risk a rupee',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 34,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.8,
                 ),
-                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Text(
-                "Sign in to access your trading dashboard",
+                'Practise trading with virtual money.',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.6),
-                  fontSize: 14,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              _buildSocialButton(
-                "Continue with Google",
-                "assets/illustrations/google_logo.svg",
-                () => _handleGoogleSignIn(),
-              ),
-              const SizedBox(height: 16),
-              if (Platform.isIOS)
-                _buildSocialButton(
-                  "Continue with Apple",
-                  null,
-                  () => _handleAppleSignIn(),
-                  isApple: true,
-                ),
-              const SizedBox(height: 24),
-              Text(
-                "By continuing you agree to our Terms & Privacy Policy",
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.3),
-                  fontSize: 11,
-                ),
-                textAlign: TextAlign.center,
+                    color: Colors.white.withValues(alpha: .75), fontSize: 16),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _buildSocialButton(String text, String? iconPath, VoidCallback onTap,
-      {bool isApple = false}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+  /// Xi pops up from behind the sheet.
+  Widget _fox() => SizedBox(
+        height: _foxVisible,
+        child: OverflowBox(
+          alignment: Alignment.topCenter,
+          minWidth: 0,
+          minHeight: 0,
+          maxHeight: _foxSize,
+          child: AnimatedBuilder(
+            animation: _rise,
+            builder: (_, child) => Transform.translate(
+              offset: Offset(0, _foxSize * (1 - _rise.value)),
+              child: child,
+            ),
+            child: const XiFox(size: _foxSize),
+          ),
+        ),
+      );
+
+  Widget _sheet(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        Container(
+          padding: EdgeInsets.fromLTRB(
+              24, 36, 24, 20 + MediaQuery.of(context).padding.bottom),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: Colors.white,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (isApple)
-                const Icon(Icons.apple, color: Colors.black, size: 22)
-              else if (iconPath != null)
-                SvgPicture.asset(iconPath, width: 20, height: 20)
-              else
-                const Icon(Icons.login, color: Colors.black),
-              const SizedBox(width: 12),
-              Text(
-                text,
-                style: const TextStyle(
-                  color: Color(0xFF0F172A),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _button(
+                    provider: 'Google',
+                    icon: SvgPicture.asset(
+                        'assets/illustrations/google_logo.svg',
+                        width: 20,
+                        height: 20),
+                    background: colors.surface,
+                    foreground: colors.onSurface,
+                    border: colors.outlineVariant,
+                    auth: () => AuthService().signInWithGoogle(),
+                  ),
+                  if (Platform.isIOS) ...[
+                    const SizedBox(height: 12),
+                    _button(
+                      provider: 'Apple',
+                      icon: Icon(Icons.apple, size: 24, color: colors.surface),
+                      background: colors.onSurface,
+                      foreground: colors.surface,
+                      border: colors.onSurface,
+                      auth: () => AuthService().signInWithApple(),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Text(
+                    'For education only, not investment advice.\n'
+                    'By continuing you agree to our Terms and Privacy Policy.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: colors.onSurfaceVariant),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        // Xi's paws, gripping the edge of the sheet
+        Positioned(
+          top: -11,
+          left: 0,
+          right: 0,
+          child: ScaleTransition(
+            scale: _grip,
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [_Paw(), SizedBox(width: 62), _Paw()],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  // Login Logic - Google Sign In
-  Future<void> _handleGoogleSignIn() async {
-    try {
-      setState(() => _isLoading = true);
-      await AuthService().signInWithGoogle();
-      await _checkIfFirstTime();
-    } catch (e) {
-      GlobalSnackBarGet().showGetError(
-        "Authentication Failed",
-        "Unable to sign in with Google. Please try again.",
-      );
-    } finally {
-      // setState(() => _isLoading = false);
-      // Note: Loading state is managed by navigation or kept on
-    }
-  }
+  Widget _button({
+    required String provider,
+    required Widget icon,
+    required Color background,
+    required Color foreground,
+    required Color border,
+    required Future<void> Function() auth,
+  }) {
+    final loading = _busy == provider;
 
-  // Login Logic - Apple Sign In
-  Future<void> _handleAppleSignIn() async {
-    try {
-      setState(() => _isLoading = true);
-      await AuthService().signInWithApple();
-      await _checkIfFirstTime();
-    } catch (e) {
-      GlobalSnackBarGet().showGetError(
-        "Authentication Failed",
-        "Unable to sign in with Apple. Please try again.",
-      );
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  // Check if first time user and process user data
-  Future<void> _checkIfFirstTime() async {
-    try {
-      var currentUser = FirebaseAuth.instance.currentUser;
-      if (currentUser != null) {
-        var user = dm_reg_user()
-          ..rgEmail = currentUser.email
-          ..rgName = currentUser.displayName
-          ..rgImage = currentUser.photoURL
-          ..rgTimeinmill = Date_Conversions().getTimeinmill()
-          ..rgTime = Date_Conversions().getCurrentDate(Constants.TIME_format)
-          ..rgDate = Date_Conversions().getCurrentDate(Constants.DATE_format);
-
-        await DatabaseReadService().getUserDetail(currentUser.uid, user);
-      }
-    } catch (e) {
-      GlobalSnackBarGet().showGetError(
-        "Error",
-        "Unable to process your information. Please try again.",
-      );
-    }
+    return FilledButton(
+      onPressed: _busy == null ? () => _signIn(provider, auth) : null,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        backgroundColor: background,
+        foregroundColor: foreground,
+        disabledBackgroundColor: background.withValues(alpha: .7),
+        disabledForegroundColor: foreground.withValues(alpha: .6),
+        side: BorderSide(color: border, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox.square(
+            dimension: 24,
+            child: Center(
+              child: loading
+                  ? CircularProgressIndicator(
+                      strokeWidth: 2.5, color: foreground)
+                  : icon,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            loading ? 'Signing in…' : 'Continue with $provider',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
   }
 }
 
-class BrokerNode {
-  final String name;
-  final String logoPath;
-  final double startAngleDeg;
-  BrokerNode(this.name, this.logoPath, this.startAngleDeg);
+class _Paw extends StatelessWidget {
+  const _Paw();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 30,
+        height: 22,
+        decoration: BoxDecoration(
+          color: _orange,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+      );
+}
+
+/// Faint rings, carried over from the splash.
+class _RingsPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * .62);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 28
+      ..color = Colors.white.withValues(alpha: .05);
+    for (final r in const [110.0, 190.0, 270.0, 350.0, 430.0]) {
+      canvas.drawCircle(center, r, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingsPainter old) => false;
 }

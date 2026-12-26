@@ -185,7 +185,7 @@ class _TradingHomeScreenState extends State<TradingHomeScreen>
                     // const SizedBox(height: 8),
                     Divider(),
                     TopTradingTutorsScreen(),
-                    LeaderboardWidgetMain(),
+                    // LeaderboardWidgetMain(),
                     const SizedBox(height: 24),
                     // call site stays exactly as you had it
                     buildCtaSection(

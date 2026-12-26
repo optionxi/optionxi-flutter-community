@@ -1,11 +1,11 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:optionxi/Auth_Service/auth_service.dart';
+import 'package:optionxi/Components/cust_update_gate.dart';
 import 'package:optionxi/Main_Pages/AIStockPick/act_stock_pick.dart';
 import 'package:optionxi/Main_Pages/BrokersConnect/connect_fyers_page.dart';
 import 'package:optionxi/Main_Pages/BrokersConnect/connect_upstox_page.dart';
@@ -41,6 +41,7 @@ import 'package:optionxi/PushNotification/notifcation_service_firebase.dart';
 import 'package:optionxi/Theme/theme_controller.dart';
 import 'package:optionxi/VirtualTradeJournal/act_basket_fullpage.dart';
 import 'package:optionxi/homepage.dart';
+import 'package:optionxi/splash.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -57,12 +58,14 @@ import 'package:optionxi/Main_Pages/AISummary/act_nifty_ai_summary.dart';
 import 'package:optionxi/Main_Pages/AISummary/act_stock_ai_summary.dart';
 import 'package:optionxi/StrategyBuilder/strategy_builder.dart';
 import 'package:optionxi/VirtualTradeJournal/act_journal_analytics.dart';
-import 'package:optionxi/Main_Pages/News/act_news.dart';
+
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  FlutterNativeSplash.preserve(widgetsBinding: binding);
 
-  await _initializeApp();
+  await _initializeApp(); // Firebase init stays here, don't add another
   final themeController = Get.put(ThemeController());
   await themeController.initTheme();
 
@@ -96,7 +99,6 @@ Future<void> _initializeApp() async {
     await Future.wait([
       _requestNotificationPermission(),
       _initializeNotificationServices(),
-      _initializeRemoteConfig(),
     ]);
 
     // Step 6: Initialize timezone data
@@ -184,24 +186,6 @@ Future<void> _initializeNotificationServices() async {
   }
 }
 
-Future<void> _initializeRemoteConfig() async {
-  try {
-    final remoteConfig = FirebaseRemoteConfig.instance;
-    await remoteConfig.setConfigSettings(RemoteConfigSettings(
-      fetchTimeout: const Duration(seconds: 10),
-      minimumFetchInterval: const Duration(hours: 1),
-    ));
-
-    await remoteConfig.fetchAndActivate().timeout(
-          const Duration(seconds: 10),
-        );
-
-    debugPrint("Remote Config initialized");
-  } catch (e) {
-    debugPrint('Remote Config error: $e');
-  }
-}
-
 void _initializeTimezones() {
   tz_data.initializeTimeZones();
   debugPrint("Timezones initialized");
@@ -227,6 +211,7 @@ class MyApp extends StatelessWidget {
             name: '/not-found',
             page: () => RouteNotFoundPage(),
           ),
+          builder: (context, child) => UpdateGate(child: child!),
         );
       },
     );
@@ -234,7 +219,10 @@ class MyApp extends StatelessWidget {
 
   List<GetPage> _buildRoutes() {
     return [
-      GetPage(name: '/', page: () => AuthService().handleAuthState()),
+      GetPage(
+        name: '/',
+        page: () => Splash(child: AuthService().handleAuthState()),
+      ),
       GetPage(name: '/home', page: () => Homepage()),
       GetPage(name: '/login', page: () => ModernLoginPage()),
       // GetPage(

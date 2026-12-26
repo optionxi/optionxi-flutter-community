@@ -202,9 +202,15 @@ class DailyQuest {
   final int xpReward;
   final bool completed;
   final String? actionRoute;
+  final String prompt;
+  final List<String> options;
+  final int attemptsLeft;
 
   const DailyQuest({
     this.actionRoute,
+    required this.prompt,
+    required this.options,
+    required this.attemptsLeft,
     required this.id,
     required this.title,
     required this.description,
@@ -219,6 +225,9 @@ class DailyQuest {
         xpReward: (j['xp_reward'] as int?) ?? 0,
         completed: j['status'] == 'completed',
         actionRoute: j['action_route'] as String?,
+        prompt: (j['prompt'] as String?) ?? '',
+        options: List<String>.from((j['options'] as List?) ?? const []),
+        attemptsLeft: (j['attempts_left'] as int?) ?? 0,
       );
 }
 
@@ -255,7 +264,7 @@ class OnboardingClient {
     if (res.statusCode != 200) {
       throw Exception('Failed to load lessons (${res.statusCode})');
     }
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     final modules = (body['modules'] as List<dynamic>)
         .map((e) => OnboardingModule.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -281,7 +290,8 @@ class OnboardingClient {
     if (res.statusCode != 200) {
       throw Exception('Failed to load lesson (${res.statusCode})');
     }
-    return LessonContent.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    return LessonContent.fromJson(
+        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
   }
 
   /// answers: {question_id: selected_index}
@@ -315,7 +325,8 @@ class OnboardingClient {
     if (res.statusCode != 200) {
       throw Exception('Failed to submit lesson (${res.statusCode})');
     }
-    return LessonResult.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    return LessonResult.fromJson(
+        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
   }
 
   /// Today's quests plus streak and XP. `locked` means not premium.
@@ -329,7 +340,7 @@ class OnboardingClient {
     if (res.statusCode != 200) {
       throw Exception('Failed to load quests (${res.statusCode})');
     }
-    final b = jsonDecode(res.body) as Map<String, dynamic>;
+    final b = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     return (
       locked: b['locked'] as bool,
       quests: (b['quests'] as List<dynamic>)
@@ -340,31 +351,27 @@ class OnboardingClient {
     );
   }
 
-  /// Fire after a real action, e.g. trackEvent('ran_screener').
-  static Future<void> trackEvent(String eventKey) async {
-    try {
-      final token = await _idToken();
-      await http
-          .post(Uri.parse('${OnboardingConfig.apiBase}/quests/event/$eventKey'),
-              headers: _headers(token))
-          .timeout(const Duration(seconds: 8));
-    } catch (_) {} // never block the screen the user is on
-  }
-
-  static Future<int> completeQuest(String questId) async {
+  /// The server grades the answer. XP is given only when [correct] is true.
+  static Future<({bool correct, int xp, int attemptsLeft})> answerQuest(
+      String questId, String answer) async {
     final token = await _idToken();
     final res = await http
         .post(
-          Uri.parse('${OnboardingConfig.apiBase}/quests/$questId/complete'),
+          Uri.parse('${OnboardingConfig.apiBase}/quests/$questId/answer'),
           headers: _headers(token),
+          body: jsonEncode({'answer': answer}),
         )
         .timeout(const Duration(seconds: 8));
 
     if (res.statusCode == 402) throw Exception('Premium required');
     if (res.statusCode != 200) {
-      throw Exception('Failed to complete quest (${res.statusCode})');
+      throw Exception('Failed to check answer (${res.statusCode})');
     }
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
-    return (body['xp_awarded'] as int?) ?? 0;
+    final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    return (
+      correct: body['correct'] as bool,
+      xp: (body['xp_awarded'] as int?) ?? 0,
+      attemptsLeft: (body['attempts_left'] as int?) ?? 0,
+    );
   }
 }

@@ -23,6 +23,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:optionxi/Main_Pages/Learning/act_lessons_leaderboard.dart';
+import 'package:optionxi/Main_Pages/Learning/quest_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:optionxi/Main_Pages/Learning/fastapi_onboarding.dart';
 import 'package:optionxi/Main_Pages/SubscriptionsRazorpay/act_subscription_razorpay.dart';
@@ -48,39 +50,39 @@ abstract class AppRoutes {
 ///    unknown-route page (or nothing at all);
 ///  • if the app root is a plain `MaterialApp`, GetX has no navigator.
 /// This handles both cases and reports problems to the user.
-Future<void> _openActionRoute(BuildContext context, String? rawRoute) async {
+Future<bool> _openActionRoute(BuildContext context, String? rawRoute) async {
   var route = rawRoute?.trim() ?? '';
-  if (route.isEmpty) return;
+  if (route.isEmpty) return false;
   if (!route.startsWith('/')) route = '/$route';
 
   final messenger = ScaffoldMessenger.of(context);
-  void fail(String msg) => messenger.showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          content: Text(msg),
-        ),
-      );
+  bool fail(String msg) {
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        content: Text(msg),
+      ),
+    );
+    return false;
+  }
 
   try {
     if (Get.key.currentState != null) {
-      // GetMaterialApp is the root — make sure the route really exists.
-      final registered = Get.routeTree.matchRoute(route).route != null;
-      if (!registered) {
-        fail('This page isn\'t available in your app version yet.');
-        return;
+      // GetMaterialApp is the root: make sure the route exists.
+      if (Get.routeTree.matchRoute(route).route == null) {
+        return fail('This page isn\'t available in your app version yet.');
       }
       await Get.toNamed(route, preventDuplicates: false);
     } else {
-      // Plain MaterialApp root — use the regular navigator.
+      // Plain MaterialApp root: use the regular navigator.
       await Navigator.of(context).pushNamed(route);
     }
+    return true;
   } catch (_) {
-    fail('Couldn\'t open that page. Please try again.');
+    return fail('Couldn\'t open that page. Please try again.');
   }
 }
-
 // ─────────────────────────────────────────────────────────────
 // Brand palette (Duolingo-flavoured)
 // ─────────────────────────────────────────────────────────────
@@ -459,6 +461,14 @@ class _LearnOptionXIPageState extends State<LearnOptionXIPage> {
             fontSize: 19,
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Leaderboard',
+            icon: const Icon(Icons.emoji_events_rounded, color: DColors.gold),
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const LeaderboardPage())),
+          ),
+        ],
       ),
       body: _buildBody(),
     );
@@ -585,9 +595,9 @@ class _TodayPanel extends StatefulWidget {
 
 class _TodayPanelState extends State<_TodayPanel> {
   ({bool locked, List<DailyQuest> quests, int streak, int xp})? _day;
-  final Set<String> _visited = {};
   bool _expanded = false;
   bool _failed = false;
+  String? _activeQuest;
 
   @override
   void initState() {
@@ -614,24 +624,39 @@ class _TodayPanelState extends State<_TodayPanel> {
     }
   }
 
-  /// First tap opens the feature; if no event completed it, the
-  /// button then becomes "Mark done".
-  Future<void> _act(DailyQuest q) async {
-    final route = q.actionRoute ?? '';
-    if (route.isNotEmpty && !_visited.contains(q.id)) {
-      await _openActionRoute(context, route);
-      _visited.add(q.id);
-    } else {
-      try {
-        await OnboardingClient.completeQuest(q.id);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Couldn't save that. Try again.")));
-        }
+  /// Opens the quiz. The user looks the answer up on the linked page.
+  Future<void> _act(DailyQuest quest) async {
+    // one quiz flow at a time: the reload after returning takes a moment
+    if (_activeQuest != null) return;
+    setState(() => _activeQuest = quest.id);
+    try {
+      await _runQuest(quest);
+    } finally {
+      if (mounted) setState(() => _activeQuest = null);
+    }
+  }
+
+  Future<void> _runQuest(DailyQuest quest) async {
+    DailyQuest? q = quest;
+    while (q != null && !q.completed && q.attemptsLeft > 0) {
+      final current = q;
+      final go = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.white,
+        builder: (_) => QuestSheet(quest: current),
+      );
+      if (!mounted || go != true) break;
+      final opened = await _openActionRoute(context, current.actionRoute);
+      if (!mounted || !opened) break;
+      await _load();
+      q = null;
+      for (final x in _day?.quests ?? const <DailyQuest>[]) {
+        if (x.id == quest.id) q = x;
       }
     }
-    await _load();
+    if (mounted) await _load();
   }
 
   @override
@@ -688,6 +713,10 @@ class _TodayPanelState extends State<_TodayPanel> {
               const Padding(
                   padding: EdgeInsets.all(14),
                   child: Text('Daily quests come with Premium.'))
+            else if (day != null && quests.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Text("Today's quizzes aren't ready yet."))
             else
               for (final q in quests)
                 Container(
@@ -706,21 +735,134 @@ class _TodayPanelState extends State<_TodayPanel> {
                     title: Text(q.title, style: bold.copyWith(fontSize: 15)),
                     subtitle: Text(q.completed
                         ? '${q.xpReward} XP earned'
-                        : 'Reward: ${q.xpReward} XP'),
-                    trailing: q.completed
+                        : q.attemptsLeft <= 0
+                            ? 'No tries left. New quiz tomorrow.'
+                            : 'Reward: ${q.xpReward} XP'),
+                    trailing: q.completed || q.attemptsLeft <= 0
                         ? null
                         : FilledButton(
-                            onPressed: () => _act(q),
-                            child: Text((q.actionRoute ?? '').isNotEmpty &&
-                                    !_visited.contains(q.id)
-                                ? 'Go'
-                                : 'Claim'),
+                            onPressed:
+                                _activeQuest == null ? () => _act(q) : null,
+                            child: _activeQuest == q.id
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : const Text('Solve'),
                           ),
                   ),
                 ),
             const SizedBox(height: 12),
           ],
         ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Daily quiz sheet. Pops `true` when the user wants to open the page.
+// ─────────────────────────────────────────────────────────────
+
+class _QuestSheet extends StatefulWidget {
+  final DailyQuest quest;
+  const _QuestSheet({required this.quest});
+
+  @override
+  State<_QuestSheet> createState() => _QuestSheetState();
+}
+
+class _QuestSheetState extends State<_QuestSheet> {
+  String? _selected;
+  String? _message;
+  bool _busy = false;
+  bool _done = false;
+  late int _left = widget.quest.attemptsLeft;
+
+  Future<void> _submit() async {
+    setState(() => _busy = true);
+    try {
+      final r = await OnboardingClient.answerQuest(widget.quest.id, _selected!);
+      if (!mounted) return;
+      setState(() {
+        _left = r.attemptsLeft;
+        _done = r.correct || r.attemptsLeft <= 0;
+        _message = r.correct
+            ? 'Correct! +${r.xp} XP'
+            : _done
+                ? 'Not quite. Try a new quiz tomorrow.'
+                : 'Not quite. Open the page and check again.';
+        _selected = null;
+      });
+      if (r.correct) _celebrate(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _message = "Couldn't check that. Close and try again.");
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = widget.quest;
+    const ink = TextStyle(color: DColors.ink);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(q.title,
+                style: ink.copyWith(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text(q.description, style: ink.copyWith(height: 1.5)),
+            const SizedBox(height: 14),
+            Text(q.prompt, style: ink.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            for (final o in q.options)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: DColors.ink,
+                    backgroundColor:
+                        _selected == o ? DColors.cardBlue : Colors.white,
+                    side: BorderSide(
+                        color: _selected == o ? DColors.blue : DColors.border,
+                        width: 2),
+                    padding: const EdgeInsets.all(14),
+                  ),
+                  onPressed: _done || _busy
+                      ? null
+                      : () => setState(() => _selected = o),
+                  child: Text(o),
+                ),
+              ),
+            if (_message != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(_message!, textAlign: TextAlign.center, style: ink),
+              ),
+            if (!_done) ...[
+              Text('$_left ${_left == 1 ? 'try' : 'tries'} left',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: DColors.grey)),
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context, true),
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: const Text('Open page to find it'),
+              ),
+              DButton(
+                  text: _busy ? 'Checking...' : 'Check answer',
+                  onPressed: _selected == null || _busy ? null : _submit),
+            ] else
+              DButton(text: 'Close', onPressed: () => Navigator.pop(context)),
+          ],
+        ),
       ),
     );
   }
@@ -850,7 +992,7 @@ const _unitColors = [
 ];
 const _sway = [0.0, 0.55, 0.8, 0.35, -0.35, -0.8, -0.55];
 
-const _rowH = 136.0;
+const _rowH = 172.0;
 
 String? _premiumLabel(OnboardingModule m) {
   final paid = m.lessons.where((l) => l.requiresPremium).length;
@@ -984,7 +1126,7 @@ class _Unit extends StatelessWidget {
 
     return Column(
       children: [
-        const SizedBox(height: 40),
+        const SizedBox(height: 24), // was 40
         LayoutBuilder(builder: (context, box) {
           final mid = box.maxWidth / 2;
           final swing = mid - 75;
@@ -1017,20 +1159,22 @@ class _Unit extends StatelessWidget {
                       onTap: () => onOpen(lessons[i]),
                     ),
                   ),
-                  // fox stands on whichever side has room
+                  // fox sits beside the current node, label underneath
                   if (lessons[i].id == currentId)
                     Positioned(
                       left: points[i].dx > mid
                           ? points[i].dx - 128
-                          : points[i].dx + 56,
-                      top: points[i].dy - 48,
+                          : points[i].dx + 52,
+                      top: points[i].dy - 46,
+                      width: 76,
                       child: const IgnorePointer(
                         child: Column(children: [
+                          _Fox(size: 72),
                           Text('Your turn!',
                               style: TextStyle(
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: DColors.ink)),
-                          _Fox(size: 72),
                         ]),
                       ),
                     ),
@@ -1171,26 +1315,38 @@ class _NodeState extends State<_Node> {
             ),
           ),
         ),
-        const SizedBox(height: 6),
-        if (l.completed)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: DColors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              for (int i = 0; i < 3; i++)
-                Icon(Icons.star_rounded,
-                    size: 18, color: i < stars ? DColors.gold : DColors.border),
+              if (l.completed)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < 3; i++)
+                      Icon(Icons.star_rounded,
+                          size: 16,
+                          color: i < stars ? DColors.gold : DColors.border),
+                  ],
+                ),
+              Text(l.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      color: l.locked ? DColors.grey : DColors.ink)),
             ],
           ),
-        Container(
-          color: DColors.scaffold,
-          child: Text(l.title,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: l.locked ? DColors.grey : DColors.ink)),
         ),
       ],
     );
